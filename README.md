@@ -1,11 +1,25 @@
-<div align="center">
+# Client Ledger
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Studio client database with HoneyBook CRM spreadsheet parsing, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery cover previews, and cross-device Google Drive catalog sync.
 
-  <h1>Built with AI Studio</h2>
+## Hosting on GitHub Pages
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+This repository includes `.github/workflows/deploy.yml` configured to build `dist/` with relative asset paths (`base: './'`) and publish automatically to GitHub Pages.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+1. Push this repository to GitHub on `main` (or `master`).
+2. Open your repository **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. *(Optional, for Client Map)* Add a repository secret under **Settings → Secrets and variables → Actions** named `VITE_GOOGLE_MAPS_API_KEY` with your Google Maps Platform browser key.
+4. *(For Google Sign-In & Drive Sync on GitHub Pages)* Open **Firebase Console → Authentication → Settings → Authorized domains** for your project and add your GitHub Pages hostname (e.g. `yourusername.github.io`).
 
-</div>
+## Syncing Your Catalog Across Devices
+
+- Click **Drive Sync** in the top bar and click **Sign in with Google**.
+- Your catalog is saved as `Client Ledger Catalog.json` in your Google Drive.
+- On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
+
+## Local Development
+
+```bash
+npm install
+npm run dev
+```

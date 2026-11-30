@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Client Ledger — Studio Client Database</title>
+    <meta name="description" content="Studio client database with HoneyBook CRM parsing and interactive Google Maps client atlas." />
+    <meta property="og:title" content="Client Ledger — Studio Client Database" />
+    <meta property="og:description" content="Studio client database with HoneyBook CRM parsing and interactive Google Maps client atlas." />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('AtelierLedger_Theme_v1');
+          var isDark = saved === 'dark';
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          } else {
+            document.documentElement.style.colorScheme = 'light';
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#EFF1F4] dark:bg-[#09090C] text-[#141416] dark:text-[#F4F4F5] antialiased selection:bg-[#2563EB] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>
