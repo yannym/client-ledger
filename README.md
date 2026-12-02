@@ -1,6 +1,6 @@
-# Client Ledger
+# Client Ledger (v1.6.0)
 
-Studio client database with HoneyBook CRM spreadsheet parsing, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery cover previews, and cross-device Google Drive catalog sync.
+Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery cover previews, and cross-device Google Drive catalog sync.
 
 ## Hosting on GitHub Pages
 
@@ -17,6 +17,39 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - Click **Drive Sync** in the top bar and click **Sign in with Google**.
 - Your catalog is saved as `Client Ledger Catalog.json` in your Google Drive.
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
+
+## Changelog
+
+### v1.6.0 — 2026-12-02 (Version History & GitHub Changelog)
+- Added an info (`i`) button next to **Drive Sync** opening an in-app **Version History** window with the current version badge and revision log.
+- Added synchronized semantic versioning and changelog documentation to `README.md`.
+
+### v1.5.0 — 2026-12-02 (Targeted Search, Date Ranges & Bulk Tools)
+- Added field-scoped search (**Email Only**, **Phone Only**, **Venue / Location**, **Inquiry Notes**, **Name / Partner**, **Tags Only**, **Instagram Only**, or **All Fields**).
+- Added Inquired Date and Session Date filters (**Past 7 Days**, **Past 30 Days**, **Past 3 / 6 / 12 Months**, specific year presets like **2024 Only**, **Older Than Date**, **After Date**, and **Custom Date Range**).
+- Added multi-select checkboxes (including `Shift+Click` range selection and Select All) with a Bulk Actions Bar to **Mark Booked**, change status, add or remove tags, export selected CSV, or bulk delete with confirmation.
+
+### v1.4.0 — 2026-11-30 (Client Ledger Rebrand, Google Drive Sync & GitHub Pages)
+- Named the app **Client Ledger** and cleaned up light/dark theme switching transitions.
+- Added Google Sign-In & Drive Sync (`Client Ledger Catalog.json`) plus portable `.json` backup export/restore.
+- Added GitHub Actions Pages workflow and relative bundle configuration.
+
+### v1.3.0 — 2026-11-29 (Modeling List & Past Shoot Gallery Covers)
+- Added the **Modeling List** tab for `Potential Model Couple` prospects with inline future shoot concept, location, pricing, and extra notes.
+- Added past shoot gallery links that pull unique cover photos onto client detail cards and thumbnails.
+- Strengthened panel borders and elevation shadows across the UI.
+
+### v1.2.0 — 2026-11-28 (HoneyBook Styling, Mobile Redesign & Map Quick-Jump)
+- Restyled the workspace to match HoneyBook's light UI with a dark mode toggle.
+- Rebuilt mobile layouts to be list-first with a collapsible sticky bottom search & filter dock and full-screen detail sheet.
+- Removed the 50-row mobile spreadsheet cap and added double-click from **Client Map** pins or rows to open the client in the Directory.
+
+### v1.1.0 — 2026-11-27 (HoneyBook Import, Resizable Panels & Keyboard Controls)
+- Added `.xlsx` / `.csv` HoneyBook `Inquiries` tab import with duplicate detection.
+- Added top-mounted resizable details card with bounded scrollable notes, `X` delete buttons, and full keyboard controls.
+
+### v1.0.0 — 2026-11-26 (Initial Client Ledger & Map Launch)
+- Launched Client Directory, manual client modal, CSV export, and interactive Google Maps client atlas.
 
 ## Local Development
 

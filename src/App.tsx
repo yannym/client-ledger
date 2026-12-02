@@ -10,6 +10,8 @@ import ClientMapView from './components/ClientMapView';
 import HoneyBookImportView from './components/HoneyBookImportView';
 import ClientModal from './components/ClientModal';
 import DriveSyncModal from './components/DriveSyncModal';
+import VersionHistoryModal from './components/VersionHistoryModal';
+import { APP_VERSION } from './changelog';
 import {
   downloadDriveCatalog,
   DriveCatalogFileMeta,
@@ -21,7 +23,7 @@ import {
   logoutGoogle,
   uploadDriveCatalog
 } from './utils/googleDriveSync';
-import { Plus, Sun, Moon, Cloud } from 'lucide-react';
+import { Plus, Sun, Moon, Cloud, Info } from 'lucide-react';
 
 const STORAGE_KEY = 'AtelierLedger_Clients_v1';
 const THEME_KEY = 'AtelierLedger_Theme_v1';
@@ -106,6 +108,7 @@ export default function App() {
 
   // Google Sign-In & Drive Sync state
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [driveUser, setDriveUser] = useState<User | null>(null);
   const [hasDriveToken, setHasDriveToken] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -557,6 +560,7 @@ export default function App() {
   const isAnyModalOpen =
     modalOpen ||
     syncModalOpen ||
+    versionModalOpen ||
     Boolean(pendingDeleteClient) ||
     pendingBulkDeleteClients.length > 0;
 
@@ -758,6 +762,16 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => setVersionModalOpen(true)}
+                aria-label={`Version history (v${APP_VERSION})`}
+                title={`Version History (v${APP_VERSION})`}
+                className="w-9 h-9 rounded-md border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#1E1E24] hover:bg-[#F3F4F6] dark:hover:bg-[#27272A] text-[#374151] dark:text-[#E4E4E7] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 shadow-xs"
+              >
+                <Info size={15} />
+              </button>
+
+              <button
+                type="button"
                 onClick={handleToggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                 title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -929,6 +943,12 @@ export default function App() {
           onPullFromDrive={handlePullFromDrive}
           onSaveToDrive={handleSaveToDrive}
           onRestoreJsonClients={handleRestoreJsonClients}
+        />
+
+        {/* Version History & Changelog Modal */}
+        <VersionHistoryModal
+          isOpen={versionModalOpen}
+          onClose={() => setVersionModalOpen(false)}
         />
 
         {/* Delete Confirmation Dialog (replaces window.confirm for iframe safety) */}
