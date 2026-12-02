@@ -1,4 +1,4 @@
-# Client Ledger (v1.6.0)
+# Client Ledger (v1.6.1)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery cover previews, and cross-device Google Drive catalog sync.
 
@@ -19,6 +19,9 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.6.1 — 2026-12-02 (Studio Monogram Favicon)
+- Added the custom MP studio monogram logo as the browser favicon and Apple Touch Icon.
 
 ### v1.6.0 — 2026-12-02 (Version History & GitHub Changelog)
 - Added an info (`i`) button next to **Drive Sync** opening an in-app **Version History** window with the current version badge and revision log.

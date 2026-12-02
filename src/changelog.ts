@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.6.1',
+    date: '2026-12-02',
+    title: 'Studio Monogram Favicon',
+    changes: [
+      'Added the custom MP studio monogram logo as the browser favicon and Apple Touch Icon.'
+    ]
+  },
+  {
     version: '1.6.0',
     date: '2026-12-02',
     title: 'Version History & GitHub Changelog',
