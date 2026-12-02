@@ -109,7 +109,6 @@ export default function ClientDetailPanel({
   const [isPullingInstagram, setIsPullingInstagram] = useState(false);
   const [instagramErrorMsg, setInstagramErrorMsg] = useState('');
   const [failedIgUrls, setFailedIgUrls] = useState<Set<string>>(() => new Set());
-  const [igLightboxOpen, setIgLightboxOpen] = useState(false);
 
   const [isExportingCard, setIsExportingCard] = useState(false);
 
@@ -127,9 +126,10 @@ export default function ClientDetailPanel({
     setPinterestErrorMsg('');
     setFailedPinUrls(new Set());
     setPinterestLightboxOpen(false);
+    setIsPullingPinterest(false);
     setInstagramErrorMsg('');
     setFailedIgUrls(new Set());
-    setIgLightboxOpen(false);
+    setIsPullingInstagram(false);
     setModelingConcept(client?.modelingConcept || '');
     setModelingLocation(client?.modelingLocation || '');
     setModelingPricing(client?.modelingPricing || '');
@@ -161,12 +161,28 @@ export default function ClientDetailPanel({
   );
 
   // Automatically pull Pinterest board preview whenever a client has a Pinterest URL
-  useEffect(() => {
-    if (!client || !safePinterestHref || !onUpdateClientFields) return;
-    if (client.pinterestFetchedUrl === safePinterestHref) return;
+  const clientId = client?.id || '';
+  const clientPinterestFetchedUrl = client?.pinterestFetchedUrl;
+  const clientPinterestHasMedia = Boolean(
+    client?.pinterestCoverUrl ||
+      (client?.pinterestPreviewImages && client.pinterestPreviewImages.length > 0)
+  );
 
-    const sessionKey = `${client.id}:${safePinterestHref}`;
-    if (attemptedPinterestSessions.has(sessionKey)) return;
+  useEffect(() => {
+    if (!clientId || !safePinterestHref || !onUpdateClientFields) {
+      setIsPullingPinterest(false);
+      return;
+    }
+    if (clientPinterestFetchedUrl === safePinterestHref && clientPinterestHasMedia) {
+      setIsPullingPinterest(false);
+      return;
+    }
+
+    const sessionKey = `${clientId}:${safePinterestHref}`;
+    if (attemptedPinterestSessions.has(sessionKey)) {
+      setIsPullingPinterest(false);
+      return;
+    }
     attemptedPinterestSessions.add(sessionKey);
 
     let cancelled = false;
@@ -176,7 +192,7 @@ export default function ClientDetailPanel({
     void fetchPinterestPreview(safePinterestHref)
       .then((preview) => {
         if (cancelled) return;
-        onUpdateClientFields(client.id, {
+        onUpdateClientFields(clientId, {
           pinterestCoverUrl: preview.coverImageUrl || undefined,
           pinterestTitle: preview.title || undefined,
           pinterestPreviewImages: preview.previewImages,
@@ -196,15 +212,36 @@ export default function ClientDetailPanel({
     return () => {
       cancelled = true;
     };
-  }, [client, safePinterestHref, onUpdateClientFields]);
+  }, [
+    clientId,
+    safePinterestHref,
+    clientPinterestFetchedUrl,
+    clientPinterestHasMedia,
+    onUpdateClientFields
+  ]);
 
-  // Automatically pull Instagram profile preview whenever a client has an Instagram handle
+  // Automatically pull Instagram profile picture & bio whenever a client has an Instagram handle
+  const clientIgFetchedHandle = client?.instagramFetchedHandle;
+  const clientIgHasAvatarOrBio = Boolean(client?.instagramAvatarUrl || client?.instagramBio);
+
   useEffect(() => {
-    if (!client || !validIgHandle || !onUpdateClientFields) return;
-    if (client.instagramFetchedHandle?.toLowerCase() === validIgHandle.toLowerCase()) return;
+    if (!clientId || !validIgHandle || !onUpdateClientFields) {
+      setIsPullingInstagram(false);
+      return;
+    }
+    if (
+      clientIgFetchedHandle?.toLowerCase() === validIgHandle.toLowerCase() &&
+      clientIgHasAvatarOrBio
+    ) {
+      setIsPullingInstagram(false);
+      return;
+    }
 
-    const sessionKey = `${client.id}:${validIgHandle.toLowerCase()}`;
-    if (attemptedInstagramSessions.has(sessionKey)) return;
+    const sessionKey = `${clientId}:${validIgHandle.toLowerCase()}`;
+    if (attemptedInstagramSessions.has(sessionKey)) {
+      setIsPullingInstagram(false);
+      return;
+    }
     attemptedInstagramSessions.add(sessionKey);
 
     let cancelled = false;
@@ -214,19 +251,18 @@ export default function ClientDetailPanel({
     void fetchInstagramPreview(validIgHandle)
       .then((preview) => {
         if (cancelled) return;
-        onUpdateClientFields(client.id, {
+        onUpdateClientFields(clientId, {
           instagramAvatarUrl: preview.avatarUrl || undefined,
           instagramTitle: preview.title || undefined,
           instagramBio: preview.bio || undefined,
-          instagramPreviewImages:
-            preview.previewImages.length > 0 ? preview.previewImages : undefined,
+          instagramPreviewImages: undefined,
           instagramFetchedHandle: validIgHandle
         });
       })
       .catch((err) => {
         if (cancelled) return;
         setInstagramErrorMsg(
-          err instanceof Error ? err.message : 'Could not pull Instagram preview.'
+          err instanceof Error ? err.message : 'Could not pull Instagram profile picture.'
         );
       })
       .finally(() => {
@@ -236,20 +272,25 @@ export default function ClientDetailPanel({
     return () => {
       cancelled = true;
     };
-  }, [client, validIgHandle, onUpdateClientFields]);
+  }, [
+    clientId,
+    validIgHandle,
+    clientIgFetchedHandle,
+    clientIgHasAvatarOrBio,
+    onUpdateClientFields
+  ]);
 
   useEffect(() => {
-    if (!pinterestLightboxOpen && !igLightboxOpen) return;
+    if (!pinterestLightboxOpen) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         setPinterestLightboxOpen(false);
-        setIgLightboxOpen(false);
       }
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [pinterestLightboxOpen, igLightboxOpen]);
+  }, [pinterestLightboxOpen]);
 
   const pinterestImages = useMemo(() => {
     if (!client) return [];
@@ -261,13 +302,6 @@ export default function ClientDetailPanel({
       (url) => isSafeHttpUrl(url) && !failedPinUrls.has(url)
     );
   }, [client, failedPinUrls]);
-
-  const instagramImages = useMemo(() => {
-    if (!client) return [];
-    return Array.from(new Set(client.instagramPreviewImages || [])).filter(
-      (url) => isSafeHttpUrl(url) && !failedIgUrls.has(url)
-    );
-  }, [client, failedIgUrls]);
 
   const hasIgAvatar = Boolean(
     client?.instagramAvatarUrl &&
@@ -389,16 +423,15 @@ export default function ClientDetailPanel({
         instagramAvatarUrl: preview.avatarUrl || undefined,
         instagramTitle: preview.title || undefined,
         instagramBio: preview.bio || undefined,
-        instagramPreviewImages:
-          preview.previewImages.length > 0 ? preview.previewImages : undefined,
+        instagramPreviewImages: undefined,
         instagramFetchedHandle: validIgHandle
       });
-      if (!preview.avatarUrl && preview.previewImages.length === 0 && !preview.bio) {
-        setInstagramErrorMsg('Instagram limited automated preview on this profile.');
+      if (!preview.avatarUrl && !preview.bio) {
+        setInstagramErrorMsg('No public profile pic indexed — open Profile or Google lookup.');
       }
     } catch (err) {
       setInstagramErrorMsg(
-        err instanceof Error ? err.message : 'Unable to pull Instagram preview.'
+        err instanceof Error ? err.message : 'Unable to pull Instagram profile picture.'
       );
     } finally {
       setIsPullingInstagram(false);
@@ -442,8 +475,7 @@ export default function ClientDetailPanel({
             instagramAvatarUrl: igPreview.avatarUrl || undefined,
             instagramTitle: igPreview.title || undefined,
             instagramBio: igPreview.bio || undefined,
-            instagramPreviewImages:
-              igPreview.previewImages.length > 0 ? igPreview.previewImages : undefined,
+            instagramPreviewImages: undefined,
             instagramFetchedHandle: validIgHandle
           };
           cardClient = { ...cardClient, ...igUpdates };
@@ -833,6 +865,18 @@ export default function ClientDetailPanel({
                     </button>
                   )}
                   <a
+                    href={`https://www.google.com/search?q=${encodeURIComponent(
+                      `site:instagram.com/${validIgHandle} OR "@${validIgHandle}"`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Search Google for @${validIgHandle}`}
+                    className="text-[11px] font-medium text-[#6B7280] dark:text-[#A1A1AA] hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:underline inline-flex items-center gap-0.5"
+                  >
+                    Google
+                    <ExternalLink size={10} />
+                  </a>
+                  <a
                     href={`https://www.instagram.com/${validIgHandle}/`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -844,23 +888,23 @@ export default function ClientDetailPanel({
                 </div>
               </div>
 
-              {isPullingInstagram && !hasIgAvatar && instagramImages.length === 0 ? (
+              {isPullingInstagram && !hasIgAvatar ? (
                 <div className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-[#F8FAFC] dark:bg-[#191920] px-3 py-2.5 flex items-center gap-2 text-[11px] text-[#6B7280] dark:text-[#A1A1AA]">
                   <RefreshCw size={12} className="animate-spin text-[#2563EB] dark:text-[#60A5FA]" />
-                  <span>Pulling @{validIgHandle} preview...</span>
+                  <span>Pulling @{validIgHandle} profile picture...</span>
                 </div>
               ) : (
-                <div className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#191920] p-2.5 space-y-2">
+                <div className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#191920] p-2.5">
                   <div className="flex items-center gap-2.5">
                     {hasIgAvatar && client.instagramAvatarUrl ? (
                       <InstagramImg
                         src={client.instagramAvatarUrl}
                         alt={`@${validIgHandle}`}
                         onPermanentFail={() => handleIgImageError(client.instagramAvatarUrl!)}
-                        className="w-10 h-10 rounded-full object-cover border border-[#CBD5E1] dark:border-[#3F3F46] shrink-0"
+                        className="w-11 h-11 rounded-full object-cover border border-[#CBD5E1] dark:border-[#3F3F46] shrink-0"
                       />
                     ) : (
-                      <div className="w-10 h-10 rounded-full bg-[#E5E7EB] dark:bg-[#27272A] border border-[#CBD5E1] dark:border-[#3F3F46] flex items-center justify-center text-[11px] font-mono font-semibold text-[#374151] dark:text-[#D4D4D8] shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-[#E5E7EB] dark:bg-[#27272A] border border-[#CBD5E1] dark:border-[#3F3F46] flex items-center justify-center text-[11px] font-mono font-semibold text-[#374151] dark:text-[#D4D4D8] shrink-0">
                         IG
                       </div>
                     )}
@@ -875,48 +919,13 @@ export default function ClientDetailPanel({
                       ) : (
                         <div className="text-[11px] text-[#6B7280] dark:text-[#A1A1AA] mt-0.5">
                           {instagramErrorMsg ||
-                            (instagramImages.length > 0
+                            (hasIgAvatar
                               ? `@${validIgHandle}`
-                              : 'Profile linked (login wall limited automated preview)')}
+                              : 'Private profile or no public profile pic indexed yet')}
                         </div>
                       )}
                     </div>
                   </div>
-
-                  {instagramImages.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setIgLightboxOpen(true)}
-                      aria-label="Inspect full Instagram preview"
-                      className="w-full rounded overflow-hidden border border-[#CBD5E1] dark:border-[#32323B] cursor-pointer group block relative"
-                    >
-                      {instagramImages.length === 1 ? (
-                        <InstagramImg
-                          src={instagramImages[0]}
-                          alt={`@${validIgHandle} Instagram preview`}
-                          onPermanentFail={() => handleIgImageError(instagramImages[0])}
-                          className="w-full h-28 object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                        />
-                      ) : (
-                        <div className="grid grid-cols-3 gap-0.5">
-                          {instagramImages.slice(0, 3).map((imgUrl, idx) => (
-                            <div key={imgUrl} className="w-full h-20 overflow-hidden">
-                              <InstagramImg
-                                src={imgUrl}
-                                alt={`@${validIgHandle} post ${idx + 1}`}
-                                onPermanentFail={() => handleIgImageError(imgUrl)}
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      <span className="absolute bottom-1 right-1.5 rounded px-1.5 py-0.5 bg-black/65 text-white text-[10px] font-mono inline-flex items-center gap-1">
-                        <Maximize2 size={9} />
-                        Zoom
-                      </span>
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -1375,99 +1384,6 @@ export default function ClientDetailPanel({
                     />
                   ))}
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-      {/* Large Instagram Profile & Feed Inspection Lightbox */}
-      {igLightboxOpen && validIgHandle && (hasIgAvatar || instagramImages.length > 0) && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Instagram profile preview"
-          onClick={() => setIgLightboxOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="rounded-lg bg-white dark:bg-[#15151A] border border-[#CBD5E1] dark:border-[#32323B] max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
-          >
-            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#2C2C35] flex items-center justify-between gap-3 bg-[#FAFAFB] dark:bg-[#191920]">
-              <div className="flex items-center gap-3 min-w-0">
-                {hasIgAvatar && client.instagramAvatarUrl && (
-                  <InstagramImg
-                    src={client.instagramAvatarUrl}
-                    alt={`@${validIgHandle}`}
-                    onPermanentFail={() => handleIgImageError(client.instagramAvatarUrl!)}
-                    className="w-10 h-10 rounded-full object-cover border border-[#CBD5E1] dark:border-[#3F3F46] shrink-0"
-                  />
-                )}
-                <div className="min-w-0">
-                  <h3 className="font-display text-sm font-semibold text-[#141416] dark:text-white truncate">
-                    {client.instagramTitle || `@${validIgHandle}`}
-                  </h3>
-                  {client.instagramBio && (
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#A1A1AA] truncate">
-                      {client.instagramBio}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={`https://www.instagram.com/${validIgHandle}/`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md px-3 py-1.5 bg-[#141416] dark:bg-white text-white dark:text-[#141416] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  Open Instagram
-                  <ExternalLink size={12} />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setIgLightboxOpen(false)}
-                  aria-label="Close Instagram preview"
-                  className="p-1.5 rounded-md text-[#6B7280] hover:text-[#141416] dark:text-[#A1A1AA] dark:hover:text-white cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-            <div className="p-4 overflow-y-auto bg-[#F3F4F6] dark:bg-[#0D0D11]">
-              {instagramImages.length === 1 ? (
-                <InstagramImg
-                  src={instagramImages[0]}
-                  alt={`@${validIgHandle} Instagram preview`}
-                  onPermanentFail={() => handleIgImageError(instagramImages[0])}
-                  className="w-full max-h-[70vh] object-contain mx-auto rounded-md"
-                />
-              ) : instagramImages.length > 1 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {instagramImages.map((imgUrl, idx) => (
-                    <div
-                      key={imgUrl}
-                      className="w-full h-72 rounded-md border border-[#CBD5E1] dark:border-[#2C2C35] overflow-hidden"
-                    >
-                      <InstagramImg
-                        src={imgUrl}
-                        alt={`@${validIgHandle} post ${idx + 1}`}
-                        onPermanentFail={() => handleIgImageError(imgUrl)}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                hasIgAvatar &&
-                client.instagramAvatarUrl && (
-                  <InstagramImg
-                    src={client.instagramAvatarUrl}
-                    alt={`@${validIgHandle}`}
-                    onPermanentFail={() => handleIgImageError(client.instagramAvatarUrl!)}
-                    className="w-64 h-64 rounded-full object-cover mx-auto border border-[#CBD5E1] dark:border-[#2C2C35]"
-                  />
-                )
               )}
             </div>
           </div>

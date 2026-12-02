@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.0)
+# Client Ledger (v1.8.2)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, and cross-device Google Drive catalog sync.
 
@@ -19,6 +19,15 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.2 — 2026-12-02 (Pinterest Board Fetch Fix & Streamlined Instagram Avatars)
+- Fixed an infinite loading spinner on **Pinterest Aesthetic** cards triggered when background client updates occurred mid-fetch.
+- Upgraded Pinterest board pulling to parse full 2 MB board responses plus Pinterest `BoardResource` pins and filter out default CSS sprite icons.
+- Streamlined Instagram previews to focus cleanly on the client's profile picture, display name, and bio without feed photo grids.
+
+### v1.8.1 — 2026-12-02 (Reliable Instagram Previews via Meta Threads & Web Archives)
+- Bypassed Instagram login walls on cloud & static hosting by automatically resolving matching public avatars, display names, bios, and feed photos via Meta Threads and Internet Archive snapshots.
+- Auto-retried previously empty Instagram previews once per session and added a one-click **Google** lookup link next to each profile card.
 
 ### v1.8.0 — 2026-12-02 (Instagram Profile & Feed Previews)
 - Added automatic **Instagram Preview** fetching for every client with an Instagram handle, displaying profile avatar, name, bio snippet, and recent feed thumbnails inside Client Details with lightbox zoom and refresh.

@@ -304,26 +304,19 @@ export async function downloadClientShareCardJpeg(
     )
   ).slice(0, 4);
 
-  const cleanIgFeedUrls = Array.from(
-    new Set((client.instagramPreviewImages || []).filter((u) => isSafeHttpUrl(u)))
-  ).slice(0, 3);
   const hasIgAvatar = Boolean(client.instagramAvatarUrl && isSafeHttpUrl(client.instagramAvatarUrl));
   const hasGallerySource = Boolean(client.pastShootCoverUrl && isSafeHttpUrl(client.pastShootCoverUrl));
   const attemptedExternalCount =
-    (hasGallerySource ? 1 : 0) +
-    cleanPinUrls.length +
-    (hasIgAvatar ? 1 : 0) +
-    cleanIgFeedUrls.length;
+    (hasGallerySource ? 1 : 0) + cleanPinUrls.length + (hasIgAvatar ? 1 : 0);
 
   const objectUrlsToRevoke: string[] = [];
 
   try {
-    const [logoAsset, galleryAsset, igAvatarAsset, pinAssets, igFeedAssets] = await Promise.all([
+    const [logoAsset, galleryAsset, igAvatarAsset, pinAssets] = await Promise.all([
       loadCorsSafeImage(STUDIO_LOGO_URL),
       hasGallerySource ? loadCorsSafeImage(client.pastShootCoverUrl) : Promise.resolve(null),
       hasIgAvatar ? loadCorsSafeImage(client.instagramAvatarUrl) : Promise.resolve(null),
-      Promise.all(cleanPinUrls.map((u) => loadCorsSafeImage(u))),
-      Promise.all(cleanIgFeedUrls.map((u) => loadCorsSafeImage(u)))
+      Promise.all(cleanPinUrls.map((u) => loadCorsSafeImage(u)))
     ]);
 
     if (logoAsset?.objectUrl) objectUrlsToRevoke.push(logoAsset.objectUrl);
@@ -332,24 +325,15 @@ export async function downloadClientShareCardJpeg(
     pinAssets.forEach((a) => {
       if (a?.objectUrl) objectUrlsToRevoke.push(a.objectUrl);
     });
-    igFeedAssets.forEach((a) => {
-      if (a?.objectUrl) objectUrlsToRevoke.push(a.objectUrl);
-    });
 
     const loadedPinImages = pinAssets
-      .filter((a): a is LoadedImageAsset => Boolean(a))
-      .map((a) => a.img);
-    const loadedIgImages = igFeedAssets
       .filter((a): a is LoadedImageAsset => Boolean(a))
       .map((a) => a.img);
 
     const loadedGalleryImg = galleryAsset?.img || null;
     const loadedIgAvatarImg = igAvatarAsset?.img || null;
     const includedImagesCount =
-      (loadedGalleryImg ? 1 : 0) +
-      (loadedIgAvatarImg ? 1 : 0) +
-      loadedPinImages.length +
-      loadedIgImages.length;
+      (loadedGalleryImg ? 1 : 0) + (loadedIgAvatarImg ? 1 : 0) + loadedPinImages.length;
     const omittedImagesCount = Math.max(0, attemptedExternalCount - includedImagesCount);
 
     // Measure text blocks with an offscreen canvas first so total height fits snugly
@@ -378,14 +362,6 @@ export async function downloadClientShareCardJpeg(
     const showVisualStrip = hasGallery || hasPinterest;
     const visualImageHeight = hasGallery && hasPinterest ? 310 : 350;
     const visualSectionHeight = showVisualStrip ? visualImageHeight + 48 : 0;
-
-    const showIgSection = Boolean(loadedIgImages.length > 0 || (loadedIgAvatarImg && client.instagramBio));
-    const igRowHeight =
-      loadedIgImages.length > 0
-        ? (loadedIgAvatarImg || client.instagramBio ? 286 : 230)
-        : showIgSection
-          ? 104
-          : 0;
 
     const cleanIg = client.instagram ? `@${client.instagram.replace(/^@/, '')}` : '—';
     const displayBudget =
@@ -458,9 +434,6 @@ export async function downloadClientShareCardJpeg(
     let cursorY = headerHeight + 32;
     const visualY = cursorY;
     if (showVisualStrip) cursorY += visualSectionHeight + 28;
-
-    const igSectionY = cursorY;
-    if (showIgSection) cursorY += igRowHeight + 24;
 
     const detailsY = cursorY;
     cursorY += detailsPanelHeight + 24;
@@ -653,64 +626,6 @@ export async function downloadClientShareCardJpeg(
       }
     }
 
-    // Instagram Profile & Feed Preview Section
-    if (showIgSection) {
-      drawRoundedRectPath(ctx, PAD_X, igSectionY, CONTENT_WIDTH, igRowHeight, 12);
-      ctx.fillStyle = '#FAFAFB';
-      ctx.fill();
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      let innerY = igSectionY + 20;
-      if (loadedIgAvatarImg || client.instagramBio || client.instagramTitle) {
-        const avSize = 54;
-        const avX = PAD_X + 20;
-        if (loadedIgAvatarImg) {
-          drawCoverImage(ctx, loadedIgAvatarImg, avX, innerY, avSize, avSize, 27);
-        }
-        const txtX = loadedIgAvatarImg ? avX + avSize + 16 : PAD_X + 20;
-        ctx.fillStyle = '#141416';
-        ctx.font = `700 17px ${displayFont}`;
-        const igHeading = wrapLines(
-          ctx,
-          client.instagramTitle || cleanIg,
-          CONTENT_WIDTH - (txtX - PAD_X) - 180,
-          1
-        )[0];
-        if (igHeading) ctx.fillText(igHeading, txtX, innerY + 22);
-
-        ctx.fillStyle = '#6B7280';
-        ctx.font = `400 14px ${bodyFont}`;
-        const igSub = wrapLines(
-          ctx,
-          client.instagramBio || `Instagram ${cleanIg}`,
-          CONTENT_WIDTH - (txtX - PAD_X) - 24,
-          1
-        )[0];
-        if (igSub) ctx.fillText(igSub, txtX, innerY + 45);
-
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#2563EB';
-        ctx.font = `600 12px ${monoFont}`;
-        ctx.fillText('INSTAGRAM PREVIEW', CANVAS_WIDTH - PAD_X - 20, innerY + 22);
-        ctx.textAlign = 'left';
-
-        innerY += 72;
-      }
-
-      if (loadedIgImages.length > 0) {
-        const feedW = CONTENT_WIDTH - 40;
-        const gap = 12;
-        const count = loadedIgImages.length;
-        const tileW = (feedW - gap * (count - 1)) / count;
-        const tileH = igSectionY + igRowHeight - innerY - 18;
-        loadedIgImages.forEach((img, idx) => {
-          drawCoverImage(ctx, img, PAD_X + 20 + idx * (tileW + gap), innerY, tileW, tileH, 10);
-        });
-      }
-    }
-
     // Two-Column Structured Details
     const drawDetailPanel = (
       x: number,
@@ -744,7 +659,7 @@ export async function downloadClientShareCardJpeg(
         ctx.font = `600 12px ${monoFont}`;
         ctx.fillText(label, x + 22, rowY);
 
-        if (label === 'INSTAGRAM' && loadedIgAvatarImg && !showIgSection) {
+        if (label === 'INSTAGRAM' && loadedIgAvatarImg) {
           drawCoverImage(ctx, loadedIgAvatarImg, x + 146, rowY - 18, 24, 24, 12);
           ctx.fillStyle = '#141416';
           ctx.font = `500 17px ${bodyFont}`;

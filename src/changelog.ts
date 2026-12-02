@@ -7,6 +7,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.2',
+    date: '2026-12-02',
+    title: 'Pinterest Board Fetch Fix & Streamlined Instagram Avatars',
+    changes: [
+      'Fixed an infinite loading spinner on Pinterest Moodboard cards caused by background state refreshes interrupting in-flight fetches.',
+      'Upgraded Pinterest board fetching to read full 2 MB board payloads plus Pinterest BoardResource API pins while filtering out default CSS sprite icons.',
+      'Streamlined Instagram previews to focus strictly on profile picture, display name, and bio without pulling feed grids.'
+    ]
+  },
+  {
+    version: '1.8.1',
+    date: '2026-12-02',
+    title: 'Reliable Instagram Previews via Meta Threads & Web Archives',
+    changes: [
+      'Bypassed Instagram datacenter login walls by automatically pulling matching public profile avatars, display names, bios, and recent feed photos via Meta Threads and archived web snapshots.',
+      'Auto-retried previously empty Instagram client entries once per session and added a direct Google lookup link next to each profile preview.'
+    ]
+  },
+  {
     version: '1.8.0',
     date: '2026-12-02',
     title: 'Instagram Profile & Feed Previews',

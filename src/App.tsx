@@ -166,7 +166,15 @@ export default function App() {
         if (!c.pinterest) return null;
         const normalized = normalizeExternalUrl(c.pinterest);
         if (!isSafeHttpUrl(normalized)) return null;
-        if (c.pinterestFetchedUrl === normalized) return null;
+        const hasValidPinImg =
+          (Boolean(c.pinterestCoverUrl) &&
+            !/d53b014d86a6b6761bf649a0ed813c2b/i.test(c.pinterestCoverUrl!)) ||
+          Boolean(
+            c.pinterestPreviewImages?.some(
+              (u) => !/d53b014d86a6b6761bf649a0ed813c2b/i.test(u)
+            )
+          );
+        if (c.pinterestFetchedUrl === normalized && hasValidPinImg) return null;
         const key = `${c.id}:${normalized}`;
         if (attemptedBgPinterestRef.current.has(key)) return null;
         return { id: c.id, url: normalized, key };
@@ -219,7 +227,10 @@ export default function App() {
       .map((c) => {
         const handle = cleanInstagramHandle(c.instagram);
         if (!handle) return null;
-        if (c.instagramFetchedHandle?.toLowerCase() === handle.toLowerCase()) return null;
+        const hasIgData = Boolean(c.instagramAvatarUrl || c.instagramBio);
+        if (c.instagramFetchedHandle?.toLowerCase() === handle.toLowerCase() && hasIgData) {
+          return null;
+        }
         const key = `${c.id}:${handle.toLowerCase()}`;
         if (attemptedBgIgRef.current.has(key)) return null;
         return { id: c.id, handle, key };
@@ -249,8 +260,7 @@ export default function App() {
                 instagramAvatarUrl: preview.avatarUrl || undefined,
                 instagramTitle: preview.title || undefined,
                 instagramBio: preview.bio || undefined,
-                instagramPreviewImages:
-                  preview.previewImages.length > 0 ? preview.previewImages : undefined,
+                instagramPreviewImages: undefined,
                 instagramFetchedHandle: nextTarget.handle
               };
             })
