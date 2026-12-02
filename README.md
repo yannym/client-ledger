@@ -6,10 +6,11 @@ Studio client database with HoneyBook CRM spreadsheet parsing, interactive Googl
 
 This repository includes `.github/workflows/deploy.yml` configured to build `dist/` with relative asset paths (`base: './'`) and publish automatically to GitHub Pages.
 
-1. Push this repository to GitHub on `main` (or `master`).
-2. Open your repository **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. *(Optional, for Client Map)* Add a repository secret under **Settings → Secrets and variables → Actions** named `VITE_GOOGLE_MAPS_API_KEY` with your Google Maps Platform browser key.
-4. *(For Google Sign-In & Drive Sync on GitHub Pages)* Open **Firebase Console → Authentication → Settings → Authorized domains** for your project and add your GitHub Pages hostname (e.g. `yourusername.github.io`).
+1. Push this repository to GitHub on `main` (or `master`). *(Note: GitHub Pages requires a **Public** repository on free GitHub accounts.)*
+2. Open your repository **Settings → Pages**, and under **Build and deployment → Source**, select **GitHub Actions** (if this isn't enabled first, the workflow will fail with `Get Pages site failed / Not Found`).
+3. Re-run the **Actions** workflow if the initial push ran before Pages was enabled.
+4. *(Optional, for Client Map)* Add a repository secret under **Settings → Secrets and variables → Actions** named `VITE_GOOGLE_MAPS_API_KEY` with your Google Maps Platform browser key.
+5. *(For Google Sign-In & Drive Sync on GitHub Pages)* Open **Firebase Console → Authentication → Settings → Authorized domains** for your project and add your GitHub Pages hostname (e.g. `yourusername.github.io`).
 
 ## Syncing Your Catalog Across Devices
 

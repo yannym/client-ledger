@@ -1,19 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ClientRecord, ClientStatus, SortField } from '../types';
-import { formatDisplayDate, matchesClientQuery, sortClients } from '../utils/clientSearch';
+import {
+  ClientRecord,
+  ClientStatus,
+  DateFilterState,
+  SearchScope,
+  SortField
+} from '../types';
+import {
+  DEFAULT_DATE_FILTER,
+  formatDisplayDate,
+  getAvailableYears,
+  matchesClientQuery,
+  matchesDateFilter,
+  sortClients
+} from '../utils/clientSearch';
 import { exportClientsToCSV } from '../utils/honeybookParser';
 import { isSafeHttpUrl } from '../utils/galleryPreview';
 import ClientDetailPanel from './ClientDetailPanel';
 import ResizeHandle from './ResizeHandle';
+import BulkActionsBar from './BulkActionsBar';
+import SearchFilterDock from './SearchFilterDock';
 import {
-  Search,
   X,
   Download,
   MapPin,
   Plus,
   FileSpreadsheet,
-  ChevronDown,
-  ChevronUp,
   ArrowLeft
 } from 'lucide-react';
 
@@ -25,13 +37,16 @@ interface ClientDirectoryProps {
   onSelectClient: (id: string) => void;
   onEditClient: (client: ClientRecord) => void;
   onDeleteClient: (id: string) => void;
+  onBulkUpdateStatus: (ids: string[], status: ClientStatus) => void;
+  onBulkAddTag: (ids: string[], tag: string) => void;
+  onBulkRemoveTag: (ids: string[], tag: string) => void;
+  onBulkDeleteClients: (ids: string[]) => void;
   onUpdateClientFields: (id: string, updates: Partial<ClientRecord>) => void;
   onViewOnMap: (client: ClientRecord) => void;
   onOpenAddModal: () => void;
   onOpenImport: () => void;
 }
 
-const STATUS_TABS: Array<'All' | ClientStatus> = ['All', 'Inquiry', 'Booked', 'Completed', 'Archived'];
 const DETAIL_HEIGHT_KEY = 'AtelierLedger_DetailHeight_v1';
 const FILTERS_EXPANDED_KEY = 'AtelierLedger_FiltersExpanded_v1';
 const DEFAULT_DETAIL_HEIGHT = 310;
@@ -44,17 +59,24 @@ export default function ClientDirectory({
   onSelectClient,
   onEditClient,
   onDeleteClient,
+  onBulkUpdateStatus,
+  onBulkAddTag,
+  onBulkRemoveTag,
+  onBulkDeleteClients,
   onUpdateClientFields,
   onViewOnMap,
   onOpenAddModal,
   onOpenImport
 }: ClientDirectoryProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchScope, setSearchScope] = useState<SearchScope>('all');
+  const [dateFilter, setDateFilter] = useState<DateFilterState>(DEFAULT_DATE_FILTER);
   const [statusFilter, setStatusFilter] = useState<'All' | ClientStatus>('All');
   const [sessionTypeFilter, setSessionTypeFilter] = useState<string>('All');
   const [tagFilter, setTagFilter] = useState<string>('All');
   const [sortField, setSortField] = useState<SortField>('dateInquiredDesc');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(() => openDetailSignal > 0);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
 
   const [filtersExpanded, setFiltersExpanded] = useState<boolean>(() => {
     try {
@@ -96,7 +118,8 @@ export default function ClientDirectory({
   }, [filtersExpanded]);
 
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
-  const statusTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+  const lastCheckedIdxRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const availableSessionTypes = useMemo(() => {
@@ -115,15 +138,55 @@ export default function ClientDirectory({
     return Array.from(set).sort();
   }, [clients]);
 
+  const availableYears = useMemo(
+    () => getAvailableYears(clients, dateFilter.field),
+    [clients, dateFilter.field]
+  );
+
   const filteredClients = useMemo(() => {
     const filtered = clients.filter((client) => {
       if (statusFilter !== 'All' && client.status !== statusFilter) return false;
       if (sessionTypeFilter !== 'All' && client.sessionType !== sessionTypeFilter) return false;
       if (tagFilter !== 'All' && !client.tags.includes(tagFilter)) return false;
-      return matchesClientQuery(client, searchQuery);
+      if (!matchesDateFilter(client, dateFilter)) return false;
+      return matchesClientQuery(client, searchQuery, searchScope);
     });
     return sortClients(filtered, sortField);
-  }, [clients, statusFilter, sessionTypeFilter, tagFilter, searchQuery, sortField]);
+  }, [clients, statusFilter, sessionTypeFilter, tagFilter, dateFilter, searchQuery, searchScope, sortField]);
+
+  // Prune checked IDs if clients are deleted/updated externally
+  useEffect(() => {
+    const validIds = new Set(clients.map((c) => c.id));
+    setCheckedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (validIds.has(id)) next.add(id);
+      });
+      return next.size === prev.size ? prev : next;
+    });
+  }, [clients]);
+
+  const checkedClients = useMemo(
+    () => clients.filter((c) => checkedIds.has(c.id)),
+    [clients, checkedIds]
+  );
+
+  const visibleCheckedCount = useMemo(
+    () => filteredClients.filter((c) => checkedIds.has(c.id)).length,
+    [filteredClients, checkedIds]
+  );
+
+  const allVisibleChecked =
+    filteredClients.length > 0 && visibleCheckedCount === filteredClients.length;
+  const someVisibleChecked =
+    visibleCheckedCount > 0 && visibleCheckedCount < filteredClients.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleChecked;
+    }
+  }, [someVisibleChecked]);
 
   const selectedClient = useMemo(
     () =>
@@ -141,12 +204,6 @@ export default function ClientDirectory({
     const mapped = clients.filter((c) => Boolean(c.coordinates)).length;
     return { total, inquiries, booked, mapped };
   }, [clients]);
-
-  const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    statusFilter !== 'All' ||
-    sessionTypeFilter !== 'All' ||
-    tagFilter !== 'All';
 
   useEffect(() => {
     if (mobileDetailOpen && (!selectedClient || clients.length === 0)) {
@@ -174,10 +231,18 @@ export default function ClientDirectory({
         tag === 'select' ||
         Boolean(target?.isContentEditable);
 
-      if (e.key === 'Escape' && mobileDetailOpen) {
-        e.preventDefault();
-        setMobileDetailOpen(false);
-        return;
+      if (e.key === 'Escape') {
+        if (mobileDetailOpen) {
+          e.preventDefault();
+          setMobileDetailOpen(false);
+          return;
+        }
+        if (!isEditingField && checkedIds.size > 0) {
+          e.preventDefault();
+          setCheckedIds(new Set());
+          lastCheckedIdxRef.current = null;
+          return;
+        }
       }
 
       if (e.key === '/' && !isEditingField) {
@@ -225,33 +290,44 @@ export default function ClientDirectory({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isModalOpen, mobileDetailOpen, filteredClients, selectedClient, onSelectClient, onDeleteClient]);
+  }, [isModalOpen, mobileDetailOpen, checkedIds.size, filteredClients, selectedClient, onSelectClient, onDeleteClient]);
 
-  const handleStatusTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const next = (idx + 1) % STATUS_TABS.length;
-      setStatusFilter(STATUS_TABS[next]);
-      statusTabRefs.current[next]?.focus();
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const prev = (idx - 1 + STATUS_TABS.length) % STATUS_TABS.length;
-      setStatusFilter(STATUS_TABS[prev]);
-      statusTabRefs.current[prev]?.focus();
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      setStatusFilter(STATUS_TABS[0]);
-      statusTabRefs.current[0]?.focus();
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      const last = STATUS_TABS.length - 1;
-      setStatusFilter(STATUS_TABS[last]);
-      statusTabRefs.current[last]?.focus();
-    }
+  const handleToggleCheck = (clientId: string, index: number, shiftKey: boolean) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (shiftKey && lastCheckedIdxRef.current !== null && filteredClients.length > 0) {
+        const start = Math.min(lastCheckedIdxRef.current, index);
+        const end = Math.max(lastCheckedIdxRef.current, index);
+        const shouldCheck = !prev.has(clientId);
+        for (let i = start; i <= end; i += 1) {
+          const id = filteredClients[i]?.id;
+          if (!id) continue;
+          if (shouldCheck) next.add(id);
+          else next.delete(id);
+        }
+      } else {
+        if (next.has(clientId)) next.delete(clientId);
+        else next.add(clientId);
+      }
+      return next;
+    });
+    lastCheckedIdxRef.current = index;
   };
 
-  const handleExportCSV = () => {
-    const csv = exportClientsToCSV(filteredClients);
+  const handleToggleSelectAllVisible = () => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleChecked) {
+        filteredClients.forEach((c) => next.delete(c.id));
+      } else {
+        filteredClients.forEach((c) => next.add(c.id));
+      }
+      return next;
+    });
+  };
+
+  const handleExportClientsCSV = (listToExport: ClientRecord[]) => {
+    const csv = exportClientsToCSV(listToExport);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -263,6 +339,8 @@ export default function ClientDirectory({
 
   const resetAllFilters = () => {
     setSearchQuery('');
+    setSearchScope('all');
+    setDateFilter(DEFAULT_DATE_FILTER);
     setStatusFilter('All');
     setSessionTypeFilter('All');
     setTagFilter('All');
@@ -305,7 +383,7 @@ export default function ClientDirectory({
           </button>
           <button
             type="button"
-            onClick={handleExportCSV}
+            onClick={() => handleExportClientsCSV(filteredClients)}
             className="rounded-md px-2.5 py-1.5 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:bg-[#F3F4F6] dark:hover:bg-[#1E1E24] text-xs font-medium text-[#374151] dark:text-[#E4E4E7] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
           >
             <Download size={13} />
@@ -336,6 +414,28 @@ export default function ClientDirectory({
           />
         </div>
       )}
+
+      {/* Bulk Selection Action Toolbar */}
+      <BulkActionsBar
+        selectedClients={checkedClients}
+        visibleCount={filteredClients.length}
+        onSelectAllVisible={() => {
+          setCheckedIds((prev) => {
+            const next = new Set(prev);
+            filteredClients.forEach((c) => next.add(c.id));
+            return next;
+          });
+        }}
+        onClearSelection={() => {
+          setCheckedIds(new Set());
+          lastCheckedIdxRef.current = null;
+        }}
+        onBulkUpdateStatus={onBulkUpdateStatus}
+        onBulkAddTag={onBulkAddTag}
+        onBulkRemoveTag={onBulkRemoveTag}
+        onBulkExport={handleExportClientsCSV}
+        onBulkDelete={onBulkDeleteClients}
+      />
 
       {/* Client List: Mobile List-First Cards + Desktop Table */}
       {clients.length === 0 ? (
@@ -370,7 +470,7 @@ export default function ClientDirectory({
             No matching clients found
           </p>
           <p className="text-xs text-[#6B7280] dark:text-[#A1A1AA]">
-            Try clearing a filter or searching by another name, phone number, city, or tag.
+            Try clearing a filter, switching the search field, or expanding the date range.
           </p>
           <button
             type="button"
@@ -384,8 +484,22 @@ export default function ClientDirectory({
         <>
           {/* Mobile List-First Cards (< md): Tap any card to open full Detail Sheet */}
           <div className="md:hidden space-y-2.5 pb-2">
-            {filteredClients.map((client) => {
+            {filteredClients.length > 1 && (
+              <div className="flex items-center justify-between px-1 text-xs text-[#6B7280] dark:text-[#A1A1AA]">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleChecked}
+                    onChange={handleToggleSelectAllVisible}
+                    className="w-4 h-4 rounded border-[#CBD5E1] dark:border-[#3F3F46] accent-[#2563EB] cursor-pointer"
+                  />
+                  <span>Select all visible ({filteredClients.length})</span>
+                </label>
+              </div>
+            )}
+            {filteredClients.map((client, idx) => {
               const isSelected = selectedClient?.id === client.id;
+              const isChecked = checkedIds.has(client.id);
               const hasCover = isSafeHttpUrl(client.pastShootCoverUrl);
               const statusColor =
                 client.status === 'Inquiry'
@@ -407,13 +521,33 @@ export default function ClientDirectory({
                     setMobileDetailOpen(true);
                   }}
                   className={`rounded-lg border p-3.5 transition-colors cursor-pointer shadow-[0_2px_10px_rgba(15,23,42,0.06)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.4)] ${
-                    isSelected
-                      ? 'border-[#2563EB] dark:border-[#60A5FA] bg-[#EFF6FF]/60 dark:bg-[#1A1D28]'
-                      : 'border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A]'
+                    isChecked
+                      ? 'border-[#2563EB] dark:border-[#60A5FA] bg-[#EFF6FF]/85 dark:bg-[#1C2336]'
+                      : isSelected
+                        ? 'border-[#2563EB] dark:border-[#60A5FA] bg-[#EFF6FF]/60 dark:bg-[#1A1D28]'
+                        : 'border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 min-w-0">
+                      <label
+                        onClick={(e) => e.stopPropagation()}
+                        className="pt-0.5 pr-0.5 flex items-center cursor-pointer shrink-0"
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${client.name}`}
+                          checked={isChecked}
+                          onChange={(e) =>
+                            handleToggleCheck(
+                              client.id,
+                              idx,
+                              (e.nativeEvent as MouseEvent).shiftKey
+                            )
+                          }
+                          className="w-4 h-4 rounded border-[#CBD5E1] dark:border-[#3F3F46] accent-[#2563EB] cursor-pointer"
+                        />
+                      </label>
                       {hasCover && (
                         <img
                           src={client.pastShootCoverUrl}
@@ -491,6 +625,16 @@ export default function ClientDirectory({
                 <table className="w-full text-left border-collapse">
                   <thead className="sticky top-0 z-10">
                     <tr className="border-b border-[#CBD5E1] dark:border-[#32323B] bg-[#FAFAFB] dark:bg-[#191920] text-[11px] font-semibold text-[#6B7280] dark:text-[#A1A1AA]">
+                      <th className="py-3 pl-3.5 pr-1 w-9">
+                        <input
+                          ref={selectAllRef}
+                          type="checkbox"
+                          aria-label="Select all visible clients"
+                          checked={allVisibleChecked}
+                          onChange={handleToggleSelectAllVisible}
+                          className="w-4 h-4 rounded border-[#CBD5E1] dark:border-[#3F3F46] accent-[#2563EB] cursor-pointer align-middle"
+                        />
+                      </th>
                       <th className="py-3 px-4">Client &amp; Instagram</th>
                       <th className="py-3 px-4">Phone &amp; Contact</th>
                       <th className="py-3 px-4">Location</th>
@@ -500,8 +644,9 @@ export default function ClientDirectory({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#26262E]">
-                    {filteredClients.map((client) => {
+                    {filteredClients.map((client, idx) => {
                       const isSelected = selectedClient?.id === client.id;
+                      const isChecked = checkedIds.has(client.id);
                       const statusColor =
                         client.status === 'Inquiry'
                           ? 'text-[#DC2626] dark:text-[#F87171]'
@@ -539,11 +684,31 @@ export default function ClientDirectory({
                             }
                           }}
                           className={`cursor-pointer transition-colors group ${
-                            isSelected
-                              ? 'bg-[#EFF6FF] dark:bg-[#1E2230]'
-                              : 'hover:bg-[#F9FAFB] dark:hover:bg-[#1A1A20]'
+                            isChecked
+                              ? 'bg-[#DBEAFE]/70 dark:bg-[#1E2942]'
+                              : isSelected
+                                ? 'bg-[#EFF6FF] dark:bg-[#1E2230]'
+                                : 'hover:bg-[#F9FAFB] dark:hover:bg-[#1A1A20]'
                           }`}
                         >
+                          <td
+                            className="py-3 pl-3.5 pr-1 align-top"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${client.name}`}
+                              checked={isChecked}
+                              onChange={(e) =>
+                                handleToggleCheck(
+                                  client.id,
+                                  idx,
+                                  (e.nativeEvent as MouseEvent).shiftKey
+                                )
+                              }
+                              className="w-4 h-4 mt-0.5 rounded border-[#CBD5E1] dark:border-[#3F3F46] accent-[#2563EB] cursor-pointer"
+                            />
+                          </td>
                           <td className="py-3 px-4 align-top">
                             <div className="flex items-center gap-2.5">
                               {isSafeHttpUrl(client.pastShootCoverUrl) && (
@@ -671,174 +836,32 @@ export default function ClientDirectory({
       )}
 
       {/* Sticky Bottom Search & Filter Dock with Hide/Show Arrow */}
-      <div className="sticky bottom-0 z-30 -mx-3 sm:mx-0">
-        <div className="sm:rounded-t-lg border-t sm:border border-b-0 border-[#CBD5E1] dark:border-[#32323B] bg-white/95 dark:bg-[#15151A]/95 backdrop-blur-md shadow-[0_-6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_-8px_24px_rgba(0,0,0,0.5)]">
-          {/* Always-visible slim handle bar */}
-          <div className="px-3.5 sm:px-4 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0 text-xs">
-              <span className="font-mono tabular-nums font-medium text-[#141416] dark:text-white shrink-0">
-                {filteredClients.length} of {clients.length}
-              </span>
-              {statusFilter !== 'All' && (
-                <span className="text-[#2563EB] dark:text-[#60A5FA] font-medium truncate">
-                  · {statusFilter}
-                </span>
-              )}
-              {searchQuery && (
-                <span className="text-[#6B7280] dark:text-[#A1A1AA] truncate max-w-[140px] sm:max-w-[240px]">
-                  · &ldquo;{searchQuery}&rdquo;
-                </span>
-              )}
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-[11px] font-medium text-[#DC2626] dark:text-[#F87171] hover:underline cursor-pointer shrink-0"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {!filtersExpanded && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFiltersExpanded(true);
-                    window.setTimeout(() => searchInputRef.current?.focus(), 0);
-                  }}
-                  className="rounded-md px-2.5 py-1 bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#D1D5DB] dark:border-[#32323B] text-xs font-medium text-[#141416] dark:text-white inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Search size={12} />
-                  Search &amp; Filter
-                </button>
-              )}
-              <button
-                type="button"
-                aria-expanded={filtersExpanded}
-                aria-label={filtersExpanded ? 'Hide search and filters' : 'Show search and filters'}
-                title={filtersExpanded ? 'Hide search and filters' : 'Show search and filters'}
-                onClick={() => setFiltersExpanded((prev) => !prev)}
-                className="w-8 h-7 rounded-md border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#1E1E24] hover:bg-[#F3F4F6] dark:hover:bg-[#27272A] text-[#374151] dark:text-[#D4D4D8] inline-flex items-center justify-center transition-colors cursor-pointer"
-              >
-                {filtersExpanded ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-              </button>
-            </div>
-          </div>
-
-          {/* Expandable Search & Filters Body */}
-          {filtersExpanded && (
-            <div className="px-3.5 sm:px-4 pb-3 pt-1 border-t border-[#E2E8F0] dark:border-[#2C2C35] space-y-2.5">
-              <div className="flex flex-col lg:flex-row gap-2 items-stretch lg:items-center">
-                <div className="relative flex-1">
-                  <Search
-                    size={14}
-                    className="absolute left-3 top-2.5 text-[#6B7280] dark:text-[#A1A1AA] pointer-events-none"
-                  />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search name, phone, location, @ig, date, budget, tags..."
-                    className="w-full rounded-md bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#E2E8F0] dark:border-[#2C2C35] focus:border-[#2563EB] dark:focus:border-[#60A5FA] focus:bg-white dark:focus:bg-[#141418] pl-9 pr-8 py-2 text-xs sm:text-sm text-[#141416] dark:text-[#F4F4F5] placeholder-[#9CA3AF] dark:placeholder-[#71717A] focus:outline-none transition-colors"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Clear search"
-                      className="absolute right-2.5 top-2 text-[#6B7280] hover:text-[#141416] dark:hover:text-white cursor-pointer"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 sm:flex items-center gap-1.5 shrink-0">
-                  <select
-                    aria-label="Filter by session type"
-                    value={sessionTypeFilter}
-                    onChange={(e) => setSessionTypeFilter(e.target.value)}
-                    className="rounded-md bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#E2E8F0] dark:border-[#2C2C35] focus:border-[#2563EB] px-2.5 py-2 text-xs text-[#141416] dark:text-[#F4F4F5] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="All">All Types</option>
-                    {availableSessionTypes.map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    aria-label="Filter by tag"
-                    value={tagFilter}
-                    onChange={(e) => setTagFilter(e.target.value)}
-                    className="rounded-md bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#E2E8F0] dark:border-[#2C2C35] focus:border-[#2563EB] px-2.5 py-2 text-xs text-[#141416] dark:text-[#F4F4F5] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="All">All Tags</option>
-                    {availableTags.map((tag) => (
-                      <option key={tag} value={tag}>
-                        #{tag}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    aria-label="Sort clients"
-                    value={sortField}
-                    onChange={(e) => setSortField(e.target.value as SortField)}
-                    className="rounded-md bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#E2E8F0] dark:border-[#2C2C35] focus:border-[#2563EB] px-2.5 py-2 text-xs text-[#141416] dark:text-[#F4F4F5] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="dateInquiredDesc">Newest</option>
-                    <option value="dateInquiredAsc">Oldest</option>
-                    <option value="nameAsc">Name (A–Z)</option>
-                    <option value="sessionTypeAsc">Type</option>
-                    <option value="locationAsc">Location</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <div
-                  role="tablist"
-                  aria-label="Client status filter"
-                  className="flex items-center gap-4 sm:gap-5 overflow-x-auto"
-                >
-                  {STATUS_TABS.map((tab, idx) => {
-                    const active = statusFilter === tab;
-                    return (
-                      <button
-                        key={tab}
-                        ref={(el) => {
-                          statusTabRefs.current[idx] = el;
-                        }}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setStatusFilter(tab)}
-                        onKeyDown={(e) => handleStatusTabKeyDown(e, idx)}
-                        className={`pb-1 pt-0.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
-                          active
-                            ? 'text-[#141416] dark:text-white border-[#2563EB] dark:border-[#60A5FA]'
-                            : 'text-[#6B7280] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white border-transparent'
-                        }`}
-                      >
-                        {tab}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <span className="hidden lg:inline text-[11px] font-mono text-[#9CA3AF] dark:text-[#71717A] shrink-0">
-                  / Search · ↑/↓ Select · Enter Edit · Del Remove
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+      <SearchFilterDock
+        filteredCount={filteredClients.length}
+        totalCount={clients.length}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchScope={searchScope}
+        onSearchScopeChange={setSearchScope}
+        dateFilter={dateFilter}
+        onDateFilterChange={setDateFilter}
+        availableYears={availableYears}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        sessionTypeFilter={sessionTypeFilter}
+        onSessionTypeFilterChange={setSessionTypeFilter}
+        availableSessionTypes={availableSessionTypes}
+        tagFilter={tagFilter}
+        onTagFilterChange={setTagFilter}
+        availableTags={availableTags}
+        sortField={sortField}
+        onSortFieldChange={setSortField}
+        filtersExpanded={filtersExpanded}
+        onToggleFiltersExpanded={() => setFiltersExpanded((prev) => !prev)}
+        onExpandFilters={() => setFiltersExpanded(true)}
+        onResetAllFilters={resetAllFilters}
+        searchInputRef={searchInputRef}
+      />
 
       {/* Mobile Full Client Detail Sheet Overlay (< md) */}
       {mobileDetailOpen && selectedClient && (

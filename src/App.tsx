@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { User } from 'firebase/auth';
-import { ClientCoordinates, ClientRecord } from './types';
+import { ClientCoordinates, ClientRecord, ClientStatus } from './types';
 import { INITIAL_CLIENTS } from './data';
 import QuotaBanner from './components/QuotaBanner';
 import ClientDirectory from './components/ClientDirectory';
@@ -102,6 +102,7 @@ export default function App() {
   const [modalDefaultModelCouple, setModalDefaultModelCouple] = useState(false);
   const [clientToEdit, setClientToEdit] = useState<ClientRecord | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingBulkDeleteIds, setPendingBulkDeleteIds] = useState<string[] | null>(null);
 
   // Google Sign-In & Drive Sync state
   const [syncModalOpen, setSyncModalOpen] = useState(false);
@@ -134,6 +135,8 @@ export default function App() {
   const navTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const confirmDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
   const cancelDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
+  const confirmBulkDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
+  const cancelBulkDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // Persist clients to localStorage
   useEffect(() => {
@@ -421,6 +424,78 @@ export default function App() {
     [markLocalCatalogEdited]
   );
 
+  const handleBulkUpdateStatus = useCallback(
+    (ids: string[], status: ClientStatus) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      setClients((prev) =>
+        prev.map((c) => (idSet.has(c.id) ? { ...c, status } : c))
+      );
+      markLocalCatalogEdited();
+      showToast(`Marked ${ids.length} client${ids.length === 1 ? '' : 's'} as ${status}.`);
+    },
+    [markLocalCatalogEdited, showToast]
+  );
+
+  const handleBulkAddTag = useCallback(
+    (ids: string[], tag: string) => {
+      const clean = tag.trim();
+      if (!clean || ids.length === 0) return;
+      const idSet = new Set(ids);
+      const lower = clean.toLowerCase();
+      setClients((prev) =>
+        prev.map((c) => {
+          if (!idSet.has(c.id)) return c;
+          const alreadyHas = c.tags.some((t) => t.trim().toLowerCase() === lower);
+          return alreadyHas ? c : { ...c, tags: [...c.tags, clean] };
+        })
+      );
+      markLocalCatalogEdited();
+      showToast(`Tagged ${ids.length} client${ids.length === 1 ? '' : 's'} with #${clean}.`);
+    },
+    [markLocalCatalogEdited, showToast]
+  );
+
+  const handleBulkRemoveTag = useCallback(
+    (ids: string[], tag: string) => {
+      const clean = tag.trim();
+      if (!clean || ids.length === 0) return;
+      const idSet = new Set(ids);
+      const lower = clean.toLowerCase();
+      setClients((prev) =>
+        prev.map((c) => {
+          if (!idSet.has(c.id)) return c;
+          return {
+            ...c,
+            tags: c.tags.filter((t) => t.trim().toLowerCase() !== lower)
+          };
+        })
+      );
+      markLocalCatalogEdited();
+      showToast(`Removed #${clean} from ${ids.length} client${ids.length === 1 ? '' : 's'}.`);
+    },
+    [markLocalCatalogEdited, showToast]
+  );
+
+  const handleConfirmBulkDelete = useCallback(() => {
+    if (!pendingBulkDeleteIds || pendingBulkDeleteIds.length === 0) return;
+    const idSet = new Set(pendingBulkDeleteIds);
+    const count = pendingBulkDeleteIds.length;
+    setClients((prev) => {
+      const next = prev.filter((c) => !idSet.has(c.id));
+      if (idSet.has(selectedClientId)) {
+        setSelectedClientId(next[0]?.id || '');
+      }
+      if (mapFocusedClientId && idSet.has(mapFocusedClientId)) {
+        setMapFocusedClientId(null);
+      }
+      return next;
+    });
+    setPendingBulkDeleteIds(null);
+    markLocalCatalogEdited();
+    showToast(`Removed ${count} client${count === 1 ? '' : 's'} from database.`);
+  }, [pendingBulkDeleteIds, selectedClientId, mapFocusedClientId, markLocalCatalogEdited, showToast]);
+
   const handleImportClients = (imported: Omit<ClientRecord, 'id' | 'createdAt'>[]) => {
     const now = Date.now();
     const created: ClientRecord[] = imported.map((item, idx) => ({
@@ -475,10 +550,21 @@ export default function App() {
     ? clients.find((c) => c.id === pendingDeleteId)
     : null;
 
-  const isAnyModalOpen = modalOpen || syncModalOpen || Boolean(pendingDeleteClient);
+  const pendingBulkDeleteClients = pendingBulkDeleteIds
+    ? clients.filter((c) => pendingBulkDeleteIds.includes(c.id))
+    : [];
+
+  const isAnyModalOpen =
+    modalOpen ||
+    syncModalOpen ||
+    Boolean(pendingDeleteClient) ||
+    pendingBulkDeleteClients.length > 0;
 
   const handleConfirmDeleteRef = useRef(handleConfirmDelete);
   handleConfirmDeleteRef.current = handleConfirmDelete;
+
+  const handleConfirmBulkDeleteRef = useRef(handleConfirmBulkDelete);
+  handleConfirmBulkDeleteRef.current = handleConfirmBulkDelete;
 
   useEffect(() => {
     if (!pendingDeleteClient) return;
@@ -514,6 +600,41 @@ export default function App() {
       window.removeEventListener('keydown', handleDialogKeyDown);
     };
   }, [pendingDeleteClient]);
+
+  useEffect(() => {
+    if (pendingBulkDeleteClients.length === 0) return;
+
+    const timer = window.setTimeout(() => {
+      confirmBulkDeleteBtnRef.current?.focus();
+    }, 0);
+
+    const handleBulkDialogKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPendingBulkDeleteIds(null);
+      } else if (e.key === 'Enter') {
+        if (document.activeElement === cancelBulkDeleteBtnRef.current) {
+          e.preventDefault();
+          setPendingBulkDeleteIds(null);
+        } else {
+          e.preventDefault();
+          handleConfirmBulkDeleteRef.current();
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        cancelBulkDeleteBtnRef.current?.focus();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        confirmBulkDeleteBtnRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleBulkDialogKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', handleBulkDialogKeyDown);
+    };
+  }, [pendingBulkDeleteClients.length]);
 
   const handleNavTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
     if (e.key === 'ArrowRight') {
@@ -706,6 +827,10 @@ export default function App() {
                 setModalOpen(true);
               }}
               onDeleteClient={(id) => setPendingDeleteId(id)}
+              onBulkUpdateStatus={handleBulkUpdateStatus}
+              onBulkAddTag={handleBulkAddTag}
+              onBulkRemoveTag={handleBulkRemoveTag}
+              onBulkDeleteClients={(ids) => setPendingBulkDeleteIds(ids)}
               onUpdateClientFields={handleUpdateClientFields}
               onViewOnMap={handleViewOnMap}
               onOpenAddModal={() => {
@@ -729,6 +854,10 @@ export default function App() {
                 setModalOpen(true);
               }}
               onDeleteClient={(id) => setPendingDeleteId(id)}
+              onBulkUpdateStatus={handleBulkUpdateStatus}
+              onBulkAddTag={handleBulkAddTag}
+              onBulkRemoveTag={handleBulkRemoveTag}
+              onBulkDeleteClients={(ids) => setPendingBulkDeleteIds(ids)}
               onUpdateClientFields={handleUpdateClientFields}
               onViewOnMap={handleViewOnMap}
               onOpenAddModelModal={() => {
@@ -837,6 +966,58 @@ export default function App() {
                     className="rounded-md px-4 py-2 bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold cursor-pointer"
                   >
                     Delete Client
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Bulk Delete Confirmation Dialog */}
+        {pendingBulkDeleteClients.length > 0 && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-delete-dialog-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 dark:bg-black/75 p-4"
+          >
+            <div className="rounded-lg bg-white dark:bg-[#15151A] border border-[#CBD5E1] dark:border-[#32323B] max-w-md w-full p-6 space-y-4 shadow-2xl">
+              <h3 id="bulk-delete-dialog-title" className="font-display text-lg font-semibold text-[#141416] dark:text-white">
+                Delete {pendingBulkDeleteClients.length} Selected Client{pendingBulkDeleteClients.length === 1 ? '' : 's'}
+              </h3>
+              <p className="text-sm text-[#4B5563] dark:text-[#A1A1AA] leading-relaxed">
+                Remove{' '}
+                <span className="font-semibold text-[#141416] dark:text-white">
+                  {pendingBulkDeleteClients
+                    .slice(0, 3)
+                    .map((c) => c.name)
+                    .join(', ')}
+                  {pendingBulkDeleteClients.length > 3
+                    ? `, and ${pendingBulkDeleteClients.length - 3} more`
+                    : ''}
+                </span>{' '}
+                from your client database? This action cannot be undone.
+              </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#71717A]">
+                  Enter Confirm · Esc Cancel
+                </span>
+                <div className="flex items-center justify-end gap-2.5">
+                  <button
+                    ref={cancelBulkDeleteBtnRef}
+                    type="button"
+                    onClick={() => setPendingBulkDeleteIds(null)}
+                    className="rounded-md px-4 py-2 border border-[#E5E7EB] dark:border-[#26262B] text-xs font-medium text-[#374151] dark:text-[#D4D4D8] hover:bg-[#F3F4F6] dark:hover:bg-[#1E1E24] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    ref={confirmBulkDeleteBtnRef}
+                    type="button"
+                    onClick={handleConfirmBulkDelete}
+                    className="rounded-md px-4 py-2 bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Delete {pendingBulkDeleteClients.length} Client{pendingBulkDeleteClients.length === 1 ? '' : 's'}
                   </button>
                 </div>
               </div>

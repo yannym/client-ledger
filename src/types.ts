@@ -48,6 +48,37 @@ export interface ClientRecord {
 
 export type SortField = 'dateInquiredDesc' | 'dateInquiredAsc' | 'nameAsc' | 'sessionTypeAsc' | 'locationAsc';
 
+export type SearchScope =
+  | 'all'
+  | 'name'
+  | 'email'
+  | 'phone'
+  | 'location'
+  | 'notes'
+  | 'tags'
+  | 'instagram';
+
+export type DateFieldTarget = 'dateInquired' | 'sessionDate';
+
+export type DateRangePreset =
+  | 'all'
+  | 'past_week'
+  | 'past_month'
+  | 'past_3_months'
+  | 'past_6_months'
+  | 'past_year'
+  | 'older_than'
+  | 'newer_than'
+  | 'custom_range'
+  | `year:${string}`;
+
+export interface DateFilterState {
+  field: DateFieldTarget;
+  preset: DateRangePreset;
+  startDate: string;
+  endDate: string;
+}
+
 export interface ParsedClientDraft {
   tempId: string;
   messageId?: string;
