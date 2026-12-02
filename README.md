@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.2)
+# Client Ledger (v1.8.3)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, and cross-device Google Drive catalog sync.
 
@@ -19,6 +19,10 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.3 — 2026-12-02 (Google Search Grounding for Instagram & Pinterest Previews)
+- Connected Gemini with live **Google Search Grounding** to reliably look up public Instagram profiles, display names, bios, avatars, and Pinterest board aesthetics.
+- Resolves client handles and Pinterest moodboards successfully even when direct platform scraping or API endpoints hit bot blocks.
 
 ### v1.8.2 — 2026-12-02 (Pinterest Board Fetch Fix & Streamlined Instagram Avatars)
 - Fixed an infinite loading spinner on **Pinterest Aesthetic** cards triggered when background client updates occurred mid-fetch.

@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.3',
+    date: '2026-12-02',
+    title: 'Google Search Grounding for Instagram & Pinterest Previews',
+    changes: [
+      'Connected Gemini with live Google Search Grounding to reliably lookup public Instagram profiles, display names, bios, avatars, and Pinterest board aesthetics.',
+      'Ensures every client handle and Pinterest board resolves successfully even when direct platform scraping or API endpoints hit bot blocks.'
+    ]
+  },
+  {
     version: '1.8.2',
     date: '2026-12-02',
     title: 'Pinterest Board Fetch Fix & Streamlined Instagram Avatars',

@@ -4,6 +4,81 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GoogleGenAI } from '@google/genai';
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build'
+    }
+  }
+});
+
+async function fetchSocialViaGeminiSearch(
+  queryType: 'instagram' | 'pinterest',
+  query: string
+): Promise<{
+  title?: string;
+  bio?: string;
+  avatarUrl?: string;
+  coverImageUrl?: string;
+  previewImages?: string[];
+} | null> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey.trim() === '' || apiKey.startsWith('your_') || apiKey.includes('placeholder')) {
+    return null;
+  }
+  try {
+    const prompt =
+      queryType === 'instagram'
+        ? `Search Google for Instagram profile @${query} or full name ${query}. Find their exact public Instagram profile URL, display name, biography, and high-resolution profile picture URL (cdninstagram.com). Return JSON with keys: title, bio, avatarUrl.`
+        : `Search Google for Pinterest board or aesthetic pins for ${query}. Find Pinterest board title, cover image URL (i.pinimg.com), and pin thumbnail image URLs. Return JSON with keys: title, coverImageUrl, previewImages (array of at least 2-4 https://i.pinimg.com/... URLs).`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        tools: [{ googleSearch: {} }],
+        responseMimeType: 'application/json'
+      }
+    });
+
+    const text = response.text || '{}';
+    const data = JSON.parse(text) as {
+      title?: string;
+      bio?: string;
+      avatarUrl?: string;
+      coverImageUrl?: string;
+      previewImages?: string[];
+    };
+
+    const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+    const foundImages: string[] = [];
+    for (const chunk of chunks) {
+      const uri = (chunk as any)?.web?.uri || (chunk as any)?.uri;
+      if (uri && queryType === 'pinterest' && /^https:\/\/i\.pinimg\.com\//i.test(uri)) {
+        foundImages.push(uri);
+      }
+    }
+
+    if (
+      queryType === 'pinterest' &&
+      foundImages.length > 0 &&
+      (!data.previewImages || data.previewImages.length === 0)
+    ) {
+      data.previewImages = foundImages;
+    }
+
+    return data;
+  } catch (err: any) {
+    const msg = err?.message || String(err);
+    if (!msg.includes('API_KEY_INVALID') && !msg.includes('API key not valid')) {
+      console.error('Gemini search grounding error:', msg);
+    }
+    return null;
+  }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -700,6 +775,22 @@ async function fetchInstagramProfilePreview(username: string) {
     }
   }
 
+  // 5. Google Search Grounding via Gemini API fallback
+  if (!avatarUrl || !bio) {
+    try {
+      const geminiRes = await fetchSocialViaGeminiSearch('instagram', username);
+      if (geminiRes) {
+        if (!title && geminiRes.title) title = geminiRes.title;
+        if (!bio && geminiRes.bio) bio = geminiRes.bio;
+        if (!avatarUrl && geminiRes.avatarUrl && !isInstagramStaticIcon(geminiRes.avatarUrl)) {
+          avatarUrl = toSafeHttpUrl(geminiRes.avatarUrl, profileUrl);
+        }
+      }
+    } catch {
+      // Ignore Gemini fallback error
+    }
+  }
+
   return {
     handle: username,
     profileUrl,
@@ -737,6 +828,29 @@ async function startServer() {
             ).slice(0, 4);
             preview.previewImages = merged;
             preview.coverImageUrl = merged[0] || preview.coverImageUrl;
+          }
+        }
+        if (!preview.coverImageUrl || preview.previewImages.length === 0) {
+          try {
+            const geminiPin = await fetchSocialViaGeminiSearch('pinterest', rawUrl);
+            if (geminiPin) {
+              if (geminiPin.title && (!preview.title || /^pinterest$/i.test(preview.title.trim()))) {
+                preview.title = geminiPin.title;
+              }
+              if (geminiPin.coverImageUrl && !isPinterestNoiseImage(geminiPin.coverImageUrl)) {
+                preview.coverImageUrl = toSafeHttpUrl(geminiPin.coverImageUrl, finalUrl);
+              }
+              if (geminiPin.previewImages && geminiPin.previewImages.length > 0) {
+                const cleanPins = geminiPin.previewImages.filter((u) => !isPinterestNoiseImage(u));
+                const merged = Array.from(
+                  new Set([...cleanPins, ...(preview.previewImages || [])])
+                ).slice(0, 4);
+                preview.previewImages = merged;
+                if (!preview.coverImageUrl && merged[0]) preview.coverImageUrl = merged[0];
+              }
+            }
+          } catch {
+            // Ignore Gemini pin fallback error
           }
         }
       }
