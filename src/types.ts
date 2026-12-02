@@ -38,6 +38,17 @@ export interface ClientRecord {
   pastShootCoverUrl?: string;
   pastShootIconUrl?: string;
   pastShootTitle?: string;
+  // Pinterest board aesthetic preview fields
+  pinterestCoverUrl?: string;
+  pinterestTitle?: string;
+  pinterestPreviewImages?: string[];
+  pinterestFetchedUrl?: string;
+  // Instagram profile preview fields
+  instagramAvatarUrl?: string;
+  instagramTitle?: string;
+  instagramBio?: string;
+  instagramPreviewImages?: string[];
+  instagramFetchedHandle?: string;
   // Modeling List shoot planning fields
   modelingConcept?: string;
   modelingLocation?: string;

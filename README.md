@@ -1,6 +1,6 @@
-# Client Ledger (v1.6.1)
+# Client Ledger (v1.8.0)
 
-Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery cover previews, and cross-device Google Drive catalog sync.
+Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, and cross-device Google Drive catalog sync.
 
 ## Hosting on GitHub Pages
 
@@ -19,6 +19,16 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.0 — 2026-12-02 (Instagram Profile & Feed Previews)
+- Added automatic **Instagram Preview** fetching for every client with an Instagram handle, displaying profile avatar, name, bio snippet, and recent feed thumbnails inside Client Details with lightbox zoom and refresh.
+- Included Instagram profile avatars and feed thumbnails inside exported **Share Card** JPEG graphics.
+- Added CORP-safe Instagram CDN image proxying and static GitHub Pages fallbacks for reliable profile and grid loading.
+
+### v1.7.0 — 2026-12-02 (Pinterest Aesthetic Previews & Shareable JPEG Client Cards)
+- Added automatic **Pinterest Aesthetic** board previews for every client with a Pinterest URL, shown in a large expandable visual panel inside Client Details.
+- Added a **Share Card** button that downloads a clean, high-resolution `.jpg` client summary graphic (ready for vendors, clients, or coworkers) including Past Shoot gallery covers and Pinterest board previews.
+- Added a secure image proxy and CORS-safe image rendering pipeline for reliable JPEG exports.
 
 ### v1.6.1 — 2026-12-02 (Studio Monogram Favicon)
 - Added the custom MP studio monogram logo as the browser favicon and Apple Touch Icon.

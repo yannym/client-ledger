@@ -45,12 +45,13 @@ interface ModelingListViewProps {
   onBulkDeleteClients: (ids: string[]) => void;
   onUpdateClientFields: (id: string, updates: Partial<ClientRecord>) => void;
   onViewOnMap: (client: ClientRecord) => void;
+  onNotify?: (message: string) => void;
   onOpenAddModelModal: () => void;
 }
 
 const MODEL_DETAIL_HEIGHT_KEY = 'AtelierLedger_ModelDetailHeight_v1';
 const MODEL_FILTERS_EXPANDED_KEY = 'AtelierLedger_ModelFiltersExpanded_v1';
-const DEFAULT_DETAIL_HEIGHT = 340;
+const DEFAULT_DETAIL_HEIGHT = 360;
 
 export default function ModelingListView({
   clients,
@@ -65,6 +66,7 @@ export default function ModelingListView({
   onBulkDeleteClients,
   onUpdateClientFields,
   onViewOnMap,
+  onNotify,
   onOpenAddModelModal
 }: ModelingListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -424,6 +426,7 @@ export default function ModelingListView({
             onDelete={onDeleteClient}
             onViewOnMap={onViewOnMap}
             onUpdateClientFields={onUpdateClientFields}
+            onNotify={onNotify}
             isModelingView={true}
             heightPx={detailHeight}
           />
@@ -431,7 +434,7 @@ export default function ModelingListView({
             direction="horizontal"
             value={detailHeight}
             min={260}
-            max={640}
+            max={680}
             onChange={setDetailHeight}
             onReset={() => setDetailHeight(DEFAULT_DETAIL_HEIGHT)}
             label="Resize modeling couple card height"
@@ -869,6 +872,7 @@ export default function ModelingListView({
                 onViewOnMap(c);
               }}
               onUpdateClientFields={onUpdateClientFields}
+              onNotify={onNotify}
               isModelingView={true}
             />
           </div>

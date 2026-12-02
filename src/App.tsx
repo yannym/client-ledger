@@ -23,6 +23,13 @@ import {
   logoutGoogle,
   uploadDriveCatalog
 } from './utils/googleDriveSync';
+import {
+  cleanInstagramHandle,
+  fetchInstagramPreview,
+  fetchPinterestPreview,
+  isSafeHttpUrl,
+  normalizeExternalUrl
+} from './utils/galleryPreview';
 import { Plus, Sun, Moon, Cloud, Info } from 'lucide-react';
 
 const STORAGE_KEY = 'AtelierLedger_Clients_v1';
@@ -140,6 +147,8 @@ export default function App() {
   const cancelDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmBulkDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
   const cancelBulkDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
+  const attemptedBgPinterestRef = useRef<Set<string>>(new Set());
+  const attemptedBgIgRef = useRef<Set<string>>(new Set());
 
   // Persist clients to localStorage
   useEffect(() => {
@@ -149,6 +158,114 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [clients]);
+
+  // Automatically pull Pinterest aesthetic previews in the background for clients with a Pinterest URL
+  useEffect(() => {
+    const candidates = clients
+      .map((c) => {
+        if (!c.pinterest) return null;
+        const normalized = normalizeExternalUrl(c.pinterest);
+        if (!isSafeHttpUrl(normalized)) return null;
+        if (c.pinterestFetchedUrl === normalized) return null;
+        const key = `${c.id}:${normalized}`;
+        if (attemptedBgPinterestRef.current.has(key)) return null;
+        return { id: c.id, url: normalized, key };
+      })
+      .filter((item): item is { id: string; url: string; key: string } => Boolean(item));
+
+    if (candidates.length === 0) return;
+
+    // Prioritize currently selected client, otherwise next un-fetched client
+    const nextTarget =
+      candidates.find((item) => item.id === selectedClientId) || candidates[0];
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      attemptedBgPinterestRef.current.add(nextTarget.key);
+
+      void fetchPinterestPreview(nextTarget.url)
+        .then((preview) => {
+          if (cancelled) return;
+          setClients((prev) =>
+            prev.map((c) => {
+              if (c.id !== nextTarget.id) return c;
+              const currentNormalized = c.pinterest ? normalizeExternalUrl(c.pinterest) : '';
+              if (currentNormalized !== nextTarget.url) return c;
+              return {
+                ...c,
+                pinterestCoverUrl: preview.coverImageUrl || undefined,
+                pinterestTitle: preview.title || undefined,
+                pinterestPreviewImages: preview.previewImages,
+                pinterestFetchedUrl: nextTarget.url
+              };
+            })
+          );
+        })
+        .catch(() => {
+          // Leave marked as attempted for this session to avoid retry loops
+        });
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [clients, selectedClientId]);
+
+  // Automatically pull Instagram profile previews in the background for clients with an Instagram handle
+  useEffect(() => {
+    const candidates = clients
+      .map((c) => {
+        const handle = cleanInstagramHandle(c.instagram);
+        if (!handle) return null;
+        if (c.instagramFetchedHandle?.toLowerCase() === handle.toLowerCase()) return null;
+        const key = `${c.id}:${handle.toLowerCase()}`;
+        if (attemptedBgIgRef.current.has(key)) return null;
+        return { id: c.id, handle, key };
+      })
+      .filter((item): item is { id: string; handle: string; key: string } => Boolean(item));
+
+    if (candidates.length === 0) return;
+
+    const nextTarget =
+      candidates.find((item) => item.id === selectedClientId) || candidates[0];
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      attemptedBgIgRef.current.add(nextTarget.key);
+
+      void fetchInstagramPreview(nextTarget.handle)
+        .then((preview) => {
+          if (cancelled) return;
+          setClients((prev) =>
+            prev.map((c) => {
+              if (c.id !== nextTarget.id) return c;
+              const currentHandle = cleanInstagramHandle(c.instagram);
+              if (currentHandle.toLowerCase() !== nextTarget.handle.toLowerCase()) return c;
+              return {
+                ...c,
+                instagramAvatarUrl: preview.avatarUrl || undefined,
+                instagramTitle: preview.title || undefined,
+                instagramBio: preview.bio || undefined,
+                instagramPreviewImages:
+                  preview.previewImages.length > 0 ? preview.previewImages : undefined,
+                instagramFetchedHandle: nextTarget.handle
+              };
+            })
+          );
+        })
+        .catch(() => {
+          // Leave marked as attempted for this session
+        });
+    }, 650);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [clients, selectedClientId]);
 
   // Listen for Firebase Auth state changes
   useEffect(() => {
@@ -847,6 +964,7 @@ export default function App() {
               onBulkDeleteClients={(ids) => setPendingBulkDeleteIds(ids)}
               onUpdateClientFields={handleUpdateClientFields}
               onViewOnMap={handleViewOnMap}
+              onNotify={showToast}
               onOpenAddModal={() => {
                 setClientToEdit(null);
                 setModalDefaultModelCouple(false);
@@ -874,6 +992,7 @@ export default function App() {
               onBulkDeleteClients={(ids) => setPendingBulkDeleteIds(ids)}
               onUpdateClientFields={handleUpdateClientFields}
               onViewOnMap={handleViewOnMap}
+              onNotify={showToast}
               onOpenAddModelModal={() => {
                 setClientToEdit(null);
                 setModalDefaultModelCouple(true);

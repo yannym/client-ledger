@@ -262,6 +262,26 @@ function sanitizeClientArray(items: unknown[]): ClientRecord[] {
       pastShootCoverUrl: typeof item.pastShootCoverUrl === 'string' ? item.pastShootCoverUrl : undefined,
       pastShootIconUrl: typeof item.pastShootIconUrl === 'string' ? item.pastShootIconUrl : undefined,
       pastShootTitle: typeof item.pastShootTitle === 'string' ? item.pastShootTitle : undefined,
+      pinterestCoverUrl: typeof item.pinterestCoverUrl === 'string' ? item.pinterestCoverUrl : undefined,
+      pinterestTitle: typeof item.pinterestTitle === 'string' ? item.pinterestTitle : undefined,
+      pinterestPreviewImages: Array.isArray(item.pinterestPreviewImages)
+        ? item.pinterestPreviewImages
+            .filter((u): u is string => typeof u === 'string' && /^https?:\/\//i.test(u))
+            .slice(0, 6)
+        : undefined,
+      pinterestFetchedUrl:
+        typeof item.pinterestFetchedUrl === 'string' ? item.pinterestFetchedUrl : undefined,
+      instagramAvatarUrl:
+        typeof item.instagramAvatarUrl === 'string' ? item.instagramAvatarUrl : undefined,
+      instagramTitle: typeof item.instagramTitle === 'string' ? item.instagramTitle : undefined,
+      instagramBio: typeof item.instagramBio === 'string' ? item.instagramBio : undefined,
+      instagramPreviewImages: Array.isArray(item.instagramPreviewImages)
+        ? item.instagramPreviewImages
+            .filter((u): u is string => typeof u === 'string' && /^https?:\/\//i.test(u))
+            .slice(0, 6)
+        : undefined,
+      instagramFetchedHandle:
+        typeof item.instagramFetchedHandle === 'string' ? item.instagramFetchedHandle : undefined,
       modelingConcept: typeof item.modelingConcept === 'string' ? item.modelingConcept : undefined,
       modelingLocation: typeof item.modelingLocation === 'string' ? item.modelingLocation : undefined,
       modelingPricing: typeof item.modelingPricing === 'string' ? item.modelingPricing : undefined,
@@ -293,14 +313,29 @@ export function mergeCatalogClients(
     if (!existing) {
       merged.set(k, c);
     } else {
-      // Keep richer record with merged tags & coordinates/gallery if present on either side
+      // Keep richer record with merged tags & coordinates/gallery/pinterest/instagram if present on either side
       merged.set(k, {
         ...existing,
         ...c,
         tags: Array.from(new Set([...(existing.tags || []), ...(c.tags || [])])),
         coordinates: c.coordinates || existing.coordinates,
         pastShootCoverUrl: c.pastShootCoverUrl || existing.pastShootCoverUrl,
-        pastShootUrl: c.pastShootUrl || existing.pastShootUrl
+        pastShootUrl: c.pastShootUrl || existing.pastShootUrl,
+        pinterestCoverUrl: c.pinterestCoverUrl || existing.pinterestCoverUrl,
+        pinterestTitle: c.pinterestTitle || existing.pinterestTitle,
+        pinterestPreviewImages:
+          c.pinterestPreviewImages && c.pinterestPreviewImages.length > 0
+            ? c.pinterestPreviewImages
+            : existing.pinterestPreviewImages,
+        pinterestFetchedUrl: c.pinterestFetchedUrl || existing.pinterestFetchedUrl,
+        instagramAvatarUrl: c.instagramAvatarUrl || existing.instagramAvatarUrl,
+        instagramTitle: c.instagramTitle || existing.instagramTitle,
+        instagramBio: c.instagramBio || existing.instagramBio,
+        instagramPreviewImages:
+          c.instagramPreviewImages && c.instagramPreviewImages.length > 0
+            ? c.instagramPreviewImages
+            : existing.instagramPreviewImages,
+        instagramFetchedHandle: c.instagramFetchedHandle || existing.instagramFetchedHandle
       });
     }
   }

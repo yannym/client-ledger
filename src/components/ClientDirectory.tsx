@@ -43,13 +43,14 @@ interface ClientDirectoryProps {
   onBulkDeleteClients: (ids: string[]) => void;
   onUpdateClientFields: (id: string, updates: Partial<ClientRecord>) => void;
   onViewOnMap: (client: ClientRecord) => void;
+  onNotify?: (message: string) => void;
   onOpenAddModal: () => void;
   onOpenImport: () => void;
 }
 
 const DETAIL_HEIGHT_KEY = 'AtelierLedger_DetailHeight_v1';
 const FILTERS_EXPANDED_KEY = 'AtelierLedger_FiltersExpanded_v1';
-const DEFAULT_DETAIL_HEIGHT = 310;
+const DEFAULT_DETAIL_HEIGHT = 360;
 
 export default function ClientDirectory({
   clients,
@@ -65,6 +66,7 @@ export default function ClientDirectory({
   onBulkDeleteClients,
   onUpdateClientFields,
   onViewOnMap,
+  onNotify,
   onOpenAddModal,
   onOpenImport
 }: ClientDirectoryProps) {
@@ -395,23 +397,24 @@ export default function ClientDirectory({
       {/* Desktop Top Details Card (>= md) — Hidden on Mobile so List Comes First */}
       {clients.length > 0 && (
         <div className="hidden md:block">
-          <ClientDetailPanel
-            client={selectedClient}
-            onEdit={onEditClient}
-            onDelete={onDeleteClient}
-            onViewOnMap={onViewOnMap}
-            onUpdateClientFields={onUpdateClientFields}
-            heightPx={detailHeight}
-          />
-          <ResizeHandle
-            direction="horizontal"
-            value={detailHeight}
-            min={240}
-            max={620}
-            onChange={setDetailHeight}
-            onReset={() => setDetailHeight(DEFAULT_DETAIL_HEIGHT)}
-            label="Resize client details card height"
-          />
+            <ClientDetailPanel
+              client={selectedClient}
+              onEdit={onEditClient}
+              onDelete={onDeleteClient}
+              onViewOnMap={onViewOnMap}
+              onUpdateClientFields={onUpdateClientFields}
+              onNotify={onNotify}
+              heightPx={detailHeight}
+            />
+            <ResizeHandle
+              direction="horizontal"
+              value={detailHeight}
+              min={240}
+              max={680}
+              onChange={setDetailHeight}
+              onReset={() => setDetailHeight(DEFAULT_DETAIL_HEIGHT)}
+              label="Resize client details card height"
+            />
         </div>
       )}
 
@@ -899,6 +902,7 @@ export default function ClientDirectory({
                 onViewOnMap(c);
               }}
               onUpdateClientFields={onUpdateClientFields}
+              onNotify={onNotify}
             />
           </div>
         </div>

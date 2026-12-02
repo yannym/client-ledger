@@ -329,6 +329,16 @@ export default function ClientModal({
 
     const cleanBudget = budget.trim();
     const numericValue = parseBudgetNumeric(cleanBudget);
+    const normalizedIg = normalizeInstagram(instagram);
+    const prevIg = clientToEdit?.instagram ? normalizeInstagram(clientToEdit.instagram) : '';
+    const keepCachedIg = Boolean(normalizedIg) && normalizedIg.toLowerCase() === prevIg.toLowerCase();
+
+    const normalizedPinterest = normalizeUrl(pinterest) || pinterest.trim() || undefined;
+    const prevPinterest = clientToEdit?.pinterest
+      ? normalizeUrl(clientToEdit.pinterest) || clientToEdit.pinterest.trim()
+      : undefined;
+    const keepCachedPinterest =
+      Boolean(normalizedPinterest) && normalizedPinterest === prevPinterest;
 
     onSave(
       {
@@ -338,7 +348,12 @@ export default function ClientModal({
         partnerName: partnerName.trim() || undefined,
         email: email.trim(),
         phone: phone.trim(),
-        instagram: normalizeInstagram(instagram),
+        instagram: normalizedIg,
+        instagramAvatarUrl: keepCachedIg ? clientToEdit?.instagramAvatarUrl : undefined,
+        instagramTitle: keepCachedIg ? clientToEdit?.instagramTitle : undefined,
+        instagramBio: keepCachedIg ? clientToEdit?.instagramBio : undefined,
+        instagramPreviewImages: keepCachedIg ? clientToEdit?.instagramPreviewImages : undefined,
+        instagramFetchedHandle: keepCachedIg ? clientToEdit?.instagramFetchedHandle : undefined,
         location: cleanLocation,
         coordinates: cleanLocation ? finalCoords : undefined,
         placeId: cleanLocation ? finalPlaceId : undefined,
@@ -352,7 +367,11 @@ export default function ClientModal({
         packageValue: numericValue,
         referralSource: referralSource.trim() || undefined,
         planner: planner.trim() || undefined,
-        pinterest: normalizeUrl(pinterest) || pinterest.trim() || undefined,
+        pinterest: normalizedPinterest,
+        pinterestCoverUrl: keepCachedPinterest ? clientToEdit?.pinterestCoverUrl : undefined,
+        pinterestTitle: keepCachedPinterest ? clientToEdit?.pinterestTitle : undefined,
+        pinterestPreviewImages: keepCachedPinterest ? clientToEdit?.pinterestPreviewImages : undefined,
+        pinterestFetchedUrl: keepCachedPinterest ? clientToEdit?.pinterestFetchedUrl : undefined,
         whatStoodOut: whatStoodOut.trim() || undefined,
         source: clientToEdit?.source || 'Manual',
         notes: notes.trim(),

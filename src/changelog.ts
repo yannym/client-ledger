@@ -7,6 +7,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.0',
+    date: '2026-12-02',
+    title: 'Instagram Profile & Feed Previews',
+    changes: [
+      'Added automatic Instagram profile previews (avatar, display name, bio snippet, and recent feed thumbnails or profile card) for every client with an Instagram handle.',
+      'Included Instagram profile avatars and feed thumbnails in exported Share Card JPEG graphics, with lightbox viewing and one-click refresh inside Client Details.',
+      'Added CORP-safe Instagram CDN image proxying and static GitHub Pages fallbacks so profile photos and grid previews load cleanly everywhere.'
+    ]
+  },
+  {
+    version: '1.7.0',
+    date: '2026-12-02',
+    title: 'Pinterest Aesthetic Previews & Shareable JPEG Client Cards',
+    changes: [
+      'Added automatic Pinterest board aesthetic previews for every client with a Pinterest link, rendered in a large expandable panel inside Client Details.',
+      'Added a Share Card button that generates and downloads a clean, high-resolution JPEG graphic of the client brief including Past Shoot gallery covers and Pinterest board previews.',
+      'Added an SSRF-protected image proxy and CORS-safe image export pipeline for reliable card downloads across local and GitHub Pages hosting.'
+    ]
+  },
+  {
     version: '1.6.1',
     date: '2026-12-02',
     title: 'Studio Monogram Favicon',
