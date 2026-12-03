@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.3)
+# Client Ledger (v1.8.5)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, and cross-device Google Drive catalog sync.
 
@@ -19,6 +19,16 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.5 — 2026-12-02 (iMessage-Style Pinterest Board Link Previews)
+- Upgraded Pinterest preview fetching to follow `pin.it` multi-hop shortlinks, invite-code boards, board sections, and profiles via OpenGraph, oEmbed, and multi-User-Agent retries.
+- Cleared stale empty gallery caches, improved Pinterest URL extraction during HoneyBook imports, and added proxy image fallbacks inside Client Details.
+- Cleaned up SEO board titles and deduplicated moodboard pins by image hash.
+
+### v1.8.4 — 2026-12-02 (Codebase Cleanup & Modular Refactor)
+- Removed orphaned screenshot assets, unused dependencies, dead exports, and legacy Instagram feed fields across the client and server.
+- Consolidated shared list filtering, keyboard navigation, multi-select state, CSV export, and file download helpers into reusable modules.
+- Deduplicated server-side HTML metadata parsing across Instagram, Threads, and Wayback preview lookups with stricter TypeScript typing.
 
 ### v1.8.3 — 2026-12-02 (Google Search Grounding for Instagram & Pinterest Previews)
 - Connected Gemini with live **Google Search Grounding** to reliably look up public Instagram profiles, display names, bios, avatars, and Pinterest board aesthetics.

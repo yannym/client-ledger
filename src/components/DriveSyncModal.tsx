@@ -19,6 +19,7 @@ import {
   mergeCatalogClients,
   parseCatalogPayload
 } from '../utils/googleDriveSync';
+import { downloadBlobFile } from '../utils/fileDownload';
 
 interface DriveSyncModalProps {
   isOpen: boolean;
@@ -117,12 +118,10 @@ export default function DriveSyncModal({
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8;'
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `client-ledger-catalog-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadBlobFile(
+      blob,
+      `client-ledger-catalog-${new Date().toISOString().slice(0, 10)}.json`
+    );
     setLocalError('');
     setLocalMsg(`Downloaded full JSON backup (${localClients.length} clients).`);
   };

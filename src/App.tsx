@@ -27,6 +27,7 @@ import {
   cleanInstagramHandle,
   fetchInstagramPreview,
   fetchPinterestPreview,
+  isPinterestNoiseImage,
   isSafeHttpUrl,
   normalizeExternalUrl
 } from './utils/galleryPreview';
@@ -167,13 +168,8 @@ export default function App() {
         const normalized = normalizeExternalUrl(c.pinterest);
         if (!isSafeHttpUrl(normalized)) return null;
         const hasValidPinImg =
-          (Boolean(c.pinterestCoverUrl) &&
-            !/d53b014d86a6b6761bf649a0ed813c2b/i.test(c.pinterestCoverUrl!)) ||
-          Boolean(
-            c.pinterestPreviewImages?.some(
-              (u) => !/d53b014d86a6b6761bf649a0ed813c2b/i.test(u)
-            )
-          );
+          (Boolean(c.pinterestCoverUrl) && !isPinterestNoiseImage(c.pinterestCoverUrl)) ||
+          Boolean(c.pinterestPreviewImages?.some((u) => !isPinterestNoiseImage(u)));
         if (c.pinterestFetchedUrl === normalized && hasValidPinImg) return null;
         const key = `${c.id}:${normalized}`;
         if (attemptedBgPinterestRef.current.has(key)) return null;
@@ -260,7 +256,6 @@ export default function App() {
                 instagramAvatarUrl: preview.avatarUrl || undefined,
                 instagramTitle: preview.title || undefined,
                 instagramBio: preview.bio || undefined,
-                instagramPreviewImages: undefined,
                 instagramFetchedHandle: nextTarget.handle
               };
             })
@@ -483,7 +478,7 @@ export default function App() {
     }
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = useCallback(() => {
     if (!pendingDeleteId) return;
     const target = clients.find((c) => c.id === pendingDeleteId);
     setClients((prev) => {
@@ -501,26 +496,7 @@ export default function App() {
     if (target) {
       showToast(`Removed ${target.name} from database.`);
     }
-  };
-
-  const handleUpdateCoordinates = useCallback(
-    (id: string, coords: ClientCoordinates, placeId?: string) => {
-      setClients((prev) =>
-        prev.map((c) =>
-          c.id === id
-            ? {
-                ...c,
-                coordinates: coords,
-                placeId: placeId || c.placeId,
-                geocodedAt: new Date().toISOString()
-              }
-            : c
-        )
-      );
-      setHasUnsavedDriveChanges(true);
-    },
-    []
-  );
+  }, [pendingDeleteId, clients, selectedClientId, mapFocusedClientId, markLocalCatalogEdited, showToast]);
 
   const handleBatchUpdateCoordinates = useCallback(
     (updates: Array<{ id: string; coords: ClientCoordinates; placeId?: string }>) => {
@@ -691,37 +667,47 @@ export default function App() {
     Boolean(pendingDeleteClient) ||
     pendingBulkDeleteClients.length > 0;
 
-  const handleConfirmDeleteRef = useRef(handleConfirmDelete);
-  handleConfirmDeleteRef.current = handleConfirmDelete;
-
-  const handleConfirmBulkDeleteRef = useRef(handleConfirmBulkDelete);
-  handleConfirmBulkDeleteRef.current = handleConfirmBulkDelete;
+  const activeDeleteDialog = pendingDeleteClient
+    ? {
+        confirmBtnRef: confirmDeleteBtnRef,
+        cancelBtnRef: cancelDeleteBtnRef,
+        onCancel: () => setPendingDeleteId(null),
+        onConfirm: handleConfirmDelete
+      }
+    : pendingBulkDeleteClients.length > 0
+      ? {
+          confirmBtnRef: confirmBulkDeleteBtnRef,
+          cancelBtnRef: cancelBulkDeleteBtnRef,
+          onCancel: () => setPendingBulkDeleteIds(null),
+          onConfirm: handleConfirmBulkDelete
+        }
+      : null;
 
   useEffect(() => {
-    if (!pendingDeleteClient) return;
+    if (!activeDeleteDialog) return;
+    const { confirmBtnRef, cancelBtnRef, onCancel, onConfirm } = activeDeleteDialog;
 
     const timer = window.setTimeout(() => {
-      confirmDeleteBtnRef.current?.focus();
+      confirmBtnRef.current?.focus();
     }, 0);
 
     const handleDialogKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setPendingDeleteId(null);
+        onCancel();
       } else if (e.key === 'Enter') {
-        if (document.activeElement === cancelDeleteBtnRef.current) {
-          e.preventDefault();
-          setPendingDeleteId(null);
+        e.preventDefault();
+        if (document.activeElement === cancelBtnRef.current) {
+          onCancel();
         } else {
-          e.preventDefault();
-          handleConfirmDeleteRef.current();
+          onConfirm();
         }
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        cancelDeleteBtnRef.current?.focus();
+        cancelBtnRef.current?.focus();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        confirmDeleteBtnRef.current?.focus();
+        confirmBtnRef.current?.focus();
       }
     };
 
@@ -730,42 +716,7 @@ export default function App() {
       window.clearTimeout(timer);
       window.removeEventListener('keydown', handleDialogKeyDown);
     };
-  }, [pendingDeleteClient]);
-
-  useEffect(() => {
-    if (pendingBulkDeleteClients.length === 0) return;
-
-    const timer = window.setTimeout(() => {
-      confirmBulkDeleteBtnRef.current?.focus();
-    }, 0);
-
-    const handleBulkDialogKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setPendingBulkDeleteIds(null);
-      } else if (e.key === 'Enter') {
-        if (document.activeElement === cancelBulkDeleteBtnRef.current) {
-          e.preventDefault();
-          setPendingBulkDeleteIds(null);
-        } else {
-          e.preventDefault();
-          handleConfirmBulkDeleteRef.current();
-        }
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        cancelBulkDeleteBtnRef.current?.focus();
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        confirmBulkDeleteBtnRef.current?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleBulkDialogKeyDown);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('keydown', handleBulkDialogKeyDown);
-    };
-  }, [pendingBulkDeleteClients.length]);
+  }, [Boolean(pendingDeleteClient), pendingBulkDeleteClients.length, handleConfirmDelete, handleConfirmBulkDelete]);
 
   const handleNavTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
     if (e.key === 'ArrowRight') {
@@ -1019,7 +970,6 @@ export default function App() {
               isDark={theme === 'dark'}
               onFocusClient={setMapFocusedClientId}
               onOpenClientInDirectory={handleOpenInDirectory}
-              onUpdateClientCoordinates={handleUpdateCoordinates}
               onBatchUpdateCoordinates={handleBatchUpdateCoordinates}
               onEditClient={(client) => {
                 setClientToEdit(client);

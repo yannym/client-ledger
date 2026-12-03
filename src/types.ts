@@ -47,7 +47,6 @@ export interface ClientRecord {
   instagramAvatarUrl?: string;
   instagramTitle?: string;
   instagramBio?: string;
-  instagramPreviewImages?: string[];
   instagramFetchedHandle?: string;
   // Modeling List shoot planning fields
   modelingConcept?: string;

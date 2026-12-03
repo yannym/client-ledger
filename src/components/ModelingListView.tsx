@@ -1,23 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
+import { ClientRecord, ClientStatus } from '../types';
 import {
-  ClientRecord,
-  ClientStatus,
-  DateFilterState,
-  SearchScope,
-  SortField
-} from '../types';
-import {
-  DEFAULT_DATE_FILTER,
   formatDisplayDate,
-  getAvailableYears,
   isPotentialModelCouple,
-  matchesClientQuery,
-  matchesDateFilter,
-  MODEL_COUPLE_TAG,
-  sortClients
+  MODEL_COUPLE_TAG
 } from '../utils/clientSearch';
-import { exportClientsToCSV } from '../utils/honeybookParser';
+import { downloadClientsCSV } from '../utils/honeybookParser';
 import { isSafeHttpUrl } from '../utils/galleryPreview';
+import { useClientListState } from '../hooks/useClientListState';
 import ClientDetailPanel from './ClientDetailPanel';
 import ResizeHandle from './ResizeHandle';
 import BulkActionsBar from './BulkActionsBar';
@@ -69,60 +59,6 @@ export default function ModelingListView({
   onNotify,
   onOpenAddModelModal
 }: ModelingListViewProps) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchScope, setSearchScope] = useState<SearchScope>('all');
-  const [dateFilter, setDateFilter] = useState<DateFilterState>(DEFAULT_DATE_FILTER);
-  const [statusFilter, setStatusFilter] = useState<'All' | ClientStatus>('All');
-  const [sessionTypeFilter, setSessionTypeFilter] = useState<string>('All');
-  const [tagFilter, setTagFilter] = useState<string>('All');
-  const [sortField, setSortField] = useState<SortField>('dateInquiredDesc');
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
-
-  const [filtersExpanded, setFiltersExpanded] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem(MODEL_FILTERS_EXPANDED_KEY);
-      if (saved === 'false') return false;
-      if (saved === 'true') return true;
-    } catch {
-      // Ignore storage error
-    }
-    return true;
-  });
-
-  const [detailHeight, setDetailHeight] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem(MODEL_DETAIL_HEIGHT_KEY));
-      if (!isNaN(saved) && saved >= 260 && saved <= 640) return saved;
-    } catch {
-      // Ignore storage error
-    }
-    return DEFAULT_DETAIL_HEIGHT;
-  });
-
-  const [tableHeight, setTableHeight] = useState<number>(400);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(MODEL_DETAIL_HEIGHT_KEY, String(detailHeight));
-    } catch {
-      // Ignore
-    }
-  }, [detailHeight]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(MODEL_FILTERS_EXPANDED_KEY, String(filtersExpanded));
-    } catch {
-      // Ignore
-    }
-  }, [filtersExpanded]);
-
-  const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
-  const selectAllRef = useRef<HTMLInputElement | null>(null);
-  const lastCheckedIdxRef = useRef<number | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-
   const modelClients = useMemo(
     () => clients.filter((c) => isPotentialModelCouple(c)),
     [clients]
@@ -136,200 +72,58 @@ export default function ModelingListView({
     [clients]
   );
 
-  const availableSessionTypes = useMemo(() => {
-    const set = new Set<string>();
-    modelClients.forEach((c) => {
-      if (c.sessionType) set.add(c.sessionType);
-    });
-    return Array.from(set).sort();
-  }, [modelClients]);
-
-  const availableTags = useMemo(() => {
-    const set = new Set<string>();
-    modelClients.forEach((c) => {
-      c.tags.forEach((t) => set.add(t));
-    });
-    return Array.from(set).sort();
-  }, [modelClients]);
-
-  const availableYears = useMemo(
-    () => getAvailableYears(modelClients, dateFilter.field),
-    [modelClients, dateFilter.field]
-  );
-
-  const filteredClients = useMemo(() => {
-    const filtered = modelClients.filter((client) => {
-      if (statusFilter !== 'All' && client.status !== statusFilter) return false;
-      if (sessionTypeFilter !== 'All' && client.sessionType !== sessionTypeFilter) return false;
-      if (tagFilter !== 'All' && !client.tags.includes(tagFilter)) return false;
-      if (!matchesDateFilter(client, dateFilter)) return false;
-      return matchesClientQuery(client, searchQuery, searchScope);
-    });
-    return sortClients(filtered, sortField);
-  }, [modelClients, statusFilter, sessionTypeFilter, tagFilter, dateFilter, searchQuery, searchScope, sortField]);
-
-  useEffect(() => {
-    const validIds = new Set(modelClients.map((c) => c.id));
-    setCheckedIds((prev) => {
-      if (prev.size === 0) return prev;
-      const next = new Set<string>();
-      prev.forEach((id) => {
-        if (validIds.has(id)) next.add(id);
-      });
-      return next.size === prev.size ? prev : next;
-    });
-  }, [modelClients]);
-
-  const checkedClients = useMemo(
-    () => modelClients.filter((c) => checkedIds.has(c.id)),
-    [modelClients, checkedIds]
-  );
-
-  const visibleCheckedCount = useMemo(
-    () => filteredClients.filter((c) => checkedIds.has(c.id)).length,
-    [filteredClients, checkedIds]
-  );
-
-  const allVisibleChecked =
-    filteredClients.length > 0 && visibleCheckedCount === filteredClients.length;
-  const someVisibleChecked =
-    visibleCheckedCount > 0 && visibleCheckedCount < filteredClients.length;
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someVisibleChecked;
-    }
-  }, [someVisibleChecked]);
-
-  const selectedClient = useMemo(
-    () =>
-      filteredClients.find((c) => c.id === selectedClientId) ||
-      modelClients.find((c) => c.id === selectedClientId) ||
-      filteredClients[0] ||
-      null,
-    [modelClients, selectedClientId, filteredClients]
-  );
-
-  useEffect(() => {
-    if (mobileDetailOpen && (!selectedClient || modelClients.length === 0)) {
-      setMobileDetailOpen(false);
-    }
-  }, [mobileDetailOpen, selectedClient, modelClients.length]);
-
-  useEffect(() => {
-    if (!selectedClient) return;
-    const rowEl = rowRefs.current.get(selectedClient.id);
-    if (rowEl) {
-      rowEl.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selectedClient]);
-
-  useEffect(() => {
-    if (isModalOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      const isEditingField =
-        tag === 'input' ||
-        tag === 'textarea' ||
-        tag === 'select' ||
-        Boolean(target?.isContentEditable);
-
-      if (e.key === 'Escape') {
-        if (mobileDetailOpen) {
-          e.preventDefault();
-          setMobileDetailOpen(false);
-          return;
-        }
-        if (!isEditingField && checkedIds.size > 0) {
-          e.preventDefault();
-          setCheckedIds(new Set());
-          lastCheckedIdxRef.current = null;
-          return;
-        }
-      }
-
-      if (e.key === '/' && !isEditingField) {
-        e.preventDefault();
-        setFiltersExpanded(true);
-        window.setTimeout(() => {
-          searchInputRef.current?.focus();
-        }, 0);
-        return;
-      }
-
-      const isSeparator = target?.getAttribute('role') === 'separator';
-      if (!isEditingField && !isSeparator && filteredClients.length > 0) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          e.preventDefault();
-          const currentIndex = selectedClient
-            ? filteredClients.findIndex((c) => c.id === selectedClient.id)
-            : -1;
-          const nextIndex =
-            e.key === 'ArrowDown'
-              ? currentIndex < filteredClients.length - 1
-                ? currentIndex + 1
-                : 0
-              : currentIndex > 0
-                ? currentIndex - 1
-                : filteredClients.length - 1;
-          const nextClient = filteredClients[nextIndex];
-          if (nextClient) {
-            onSelectClient(nextClient.id);
-            const rowEl = rowRefs.current.get(nextClient.id);
-            if (rowEl && target?.tagName?.toLowerCase() === 'tr') {
-              rowEl.focus();
-            }
-          }
-          return;
-        }
-
-        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedClient) {
-          e.preventDefault();
-          onDeleteClient(selectedClient.id);
-          return;
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isModalOpen, mobileDetailOpen, checkedIds.size, filteredClients, selectedClient, onSelectClient, onDeleteClient]);
-
-  const handleToggleCheck = (clientId: string, index: number, shiftKey: boolean) => {
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (shiftKey && lastCheckedIdxRef.current !== null && filteredClients.length > 0) {
-        const start = Math.min(lastCheckedIdxRef.current, index);
-        const end = Math.max(lastCheckedIdxRef.current, index);
-        const shouldCheck = !prev.has(clientId);
-        for (let i = start; i <= end; i += 1) {
-          const id = filteredClients[i]?.id;
-          if (!id) continue;
-          if (shouldCheck) next.add(id);
-          else next.delete(id);
-        }
-      } else {
-        if (next.has(clientId)) next.delete(clientId);
-        else next.add(clientId);
-      }
-      return next;
-    });
-    lastCheckedIdxRef.current = index;
-  };
-
-  const handleToggleSelectAllVisible = () => {
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (allVisibleChecked) {
-        filteredClients.forEach((c) => next.delete(c.id));
-      } else {
-        filteredClients.forEach((c) => next.add(c.id));
-      }
-      return next;
-    });
-  };
+  const {
+    searchQuery,
+    setSearchQuery,
+    searchScope,
+    setSearchScope,
+    dateFilter,
+    setDateFilter,
+    statusFilter,
+    setStatusFilter,
+    sessionTypeFilter,
+    setSessionTypeFilter,
+    tagFilter,
+    setTagFilter,
+    sortField,
+    setSortField,
+    mobileDetailOpen,
+    setMobileDetailOpen,
+    checkedIds,
+    filtersExpanded,
+    setFiltersExpanded,
+    detailHeight,
+    setDetailHeight,
+    tableHeight,
+    setTableHeight,
+    rowRefs,
+    selectAllRef,
+    searchInputRef,
+    availableSessionTypes,
+    availableTags,
+    availableYears,
+    filteredClients,
+    checkedClients,
+    allVisibleChecked,
+    selectedClient,
+    handleToggleCheck,
+    handleSelectAllVisible,
+    handleToggleSelectAllVisible,
+    handleClearSelection,
+    resetAllFilters
+  } = useClientListState({
+    clients: modelClients,
+    selectedClientId,
+    isModalOpen,
+    onSelectClient,
+    onDeleteClient,
+    detailHeightStorageKey: MODEL_DETAIL_HEIGHT_KEY,
+    filtersExpandedStorageKey: MODEL_FILTERS_EXPANDED_KEY,
+    defaultDetailHeight: DEFAULT_DETAIL_HEIGHT,
+    minSavedDetailHeight: 260,
+    maxSavedDetailHeight: 640,
+    defaultTableHeight: 400
+  });
 
   const handleTagExistingClient = (clientId: string) => {
     if (!clientId) return;
@@ -348,23 +142,7 @@ export default function ModelingListView({
   };
 
   const handleExportClientsCSV = (listToExport: ClientRecord[]) => {
-    const csv = exportClientsToCSV(listToExport);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `client-ledger-modeling-list-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const resetAllFilters = () => {
-    setSearchQuery('');
-    setSearchScope('all');
-    setDateFilter(DEFAULT_DATE_FILTER);
-    setStatusFilter('All');
-    setSessionTypeFilter('All');
-    setTagFilter('All');
+    downloadClientsCSV(listToExport, 'client-ledger-modeling-list');
   };
 
   return (
@@ -447,17 +225,8 @@ export default function ModelingListView({
         selectedClients={checkedClients}
         visibleCount={filteredClients.length}
         isModelingView={true}
-        onSelectAllVisible={() => {
-          setCheckedIds((prev) => {
-            const next = new Set(prev);
-            filteredClients.forEach((c) => next.add(c.id));
-            return next;
-          });
-        }}
-        onClearSelection={() => {
-          setCheckedIds(new Set());
-          lastCheckedIdxRef.current = null;
-        }}
+        onSelectAllVisible={handleSelectAllVisible}
+        onClearSelection={handleClearSelection}
         onBulkUpdateStatus={onBulkUpdateStatus}
         onBulkAddTag={onBulkAddTag}
         onBulkRemoveTag={onBulkRemoveTag}

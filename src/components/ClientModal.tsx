@@ -352,7 +352,6 @@ export default function ClientModal({
         instagramAvatarUrl: keepCachedIg ? clientToEdit?.instagramAvatarUrl : undefined,
         instagramTitle: keepCachedIg ? clientToEdit?.instagramTitle : undefined,
         instagramBio: keepCachedIg ? clientToEdit?.instagramBio : undefined,
-        instagramPreviewImages: keepCachedIg ? clientToEdit?.instagramPreviewImages : undefined,
         instagramFetchedHandle: keepCachedIg ? clientToEdit?.instagramFetchedHandle : undefined,
         location: cleanLocation,
         coordinates: cleanLocation ? finalCoords : undefined,

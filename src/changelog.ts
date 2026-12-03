@@ -7,6 +7,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.5',
+    date: '2026-12-02',
+    title: 'iMessage-Style Pinterest Board Link Previews',
+    changes: [
+      'Upgraded Pinterest preview resolution to follow pin.it multi-hop shortlinks, invite-code boards, and profile boards via OpenGraph, oEmbed, and multi-User-Agent retries.',
+      'Cleared stale empty gallery cache entries, improved bare/share-sheet Pinterest URL extraction on HoneyBook imports, and added proxy fallbacks for Pinterest board images.',
+      'Cleaned up SEO board titles and deduplicated preview thumbnails by image hash so every moodboard tile shows unique high-resolution pins.'
+    ]
+  },
+  {
+    version: '1.8.4',
+    date: '2026-12-02',
+    title: 'Codebase Cleanup & Modular Refactor',
+    changes: [
+      'Removed orphaned screenshot assets, unused packages, dead exports, and legacy Instagram feed fields across the client and server.',
+      'Consolidated shared list filtering, keyboard navigation, multi-select state, CSV export, and blob download helpers into reusable modules.',
+      'Deduplicated server-side HTML metadata extraction across Instagram, Threads, and Wayback preview lookups with stricter TypeScript typing.'
+    ]
+  },
+  {
     version: '1.8.3',
     date: '2026-12-02',
     title: 'Google Search Grounding for Instagram & Pinterest Previews',

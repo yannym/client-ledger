@@ -41,11 +41,6 @@ interface ClientMapViewProps {
   isDark?: boolean;
   onFocusClient: (id: string | null) => void;
   onOpenClientInDirectory: (clientId: string) => void;
-  onUpdateClientCoordinates: (
-    id: string,
-    coords: ClientCoordinates,
-    placeId?: string
-  ) => void;
   onBatchUpdateCoordinates: (updates: CoordinateUpdate[]) => void;
   onEditClient: (client: ClientRecord) => void;
   onDeleteClient: (id: string) => void;
@@ -151,7 +146,7 @@ function normalizeLocationKey(loc: string): string {
   return loc.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-export function isNonGeographicLocation(loc: string): boolean {
+function isNonGeographicLocation(loc: string): boolean {
   const low = normalizeLocationKey(loc);
   if (!low || low.length < 3) return true;
   const nonGeoPatterns = [

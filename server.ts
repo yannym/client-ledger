@@ -53,10 +53,13 @@ async function fetchSocialViaGeminiSearch(
       previewImages?: string[];
     };
 
-    const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+    const chunks = (response.candidates?.[0]?.groundingMetadata?.groundingChunks || []) as Array<{
+      web?: { uri?: string };
+      uri?: string;
+    }>;
     const foundImages: string[] = [];
     for (const chunk of chunks) {
-      const uri = (chunk as any)?.web?.uri || (chunk as any)?.uri;
+      const uri = chunk?.web?.uri || chunk?.uri;
       if (uri && queryType === 'pinterest' && /^https:\/\/i\.pinimg\.com\//i.test(uri)) {
         foundImages.push(uri);
       }
@@ -71,8 +74,8 @@ async function fetchSocialViaGeminiSearch(
     }
 
     return data;
-  } catch (err: any) {
-    const msg = err?.message || String(err);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
     if (!msg.includes('API_KEY_INVALID') && !msg.includes('API key not valid')) {
       console.error('Gemini search grounding error:', msg);
     }
@@ -87,7 +90,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 7000;
-const MAX_REDIRECTS = 3;
+const MAX_REDIRECTS = 8;
 
 const ALLOWED_IMAGE_MIME_PREFIXES = [
   'image/jpeg',
@@ -224,42 +227,110 @@ function toSafeHttpUrl(candidate: string | undefined, baseUrl: string): string {
   }
 }
 
+function isPinterestHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'pin.it' || host === 'pinterest.com' || host.endsWith('.pinterest.com') || host.includes('pinterest.');
+}
+
 function isPinterestNoiseImage(url: string): boolean {
   if (!url) return true;
   if (/d53b014d86a6b6761bf649a0ed813c2b/i.test(url)) return true;
+  if (/default_open_graph|facebook_share_image|logo_transparent|s\.pinimg\.com\/webapp\//i.test(url)) {
+    return true;
+  }
   if (/\/(30x30|50x50|60x60|75x75|140x140)(?:_RS)?\//i.test(url)) return true;
   return false;
 }
 
+function getPinterestUrlRank(url: string): number {
+  if (/\/originals\//i.test(url)) return 7;
+  if (/\/1200x\//i.test(url)) return 6;
+  if (/\/736x\//i.test(url)) return 5;
+  if (/\/564x\//i.test(url)) return 4;
+  if (/\/474x\//i.test(url)) return 3;
+  if (/\/236x\//i.test(url)) return 2;
+  if (/\/200x150\//i.test(url)) return 1;
+  return 0;
+}
+
+function mergeUniquePinterestImages(...lists: Array<string[] | undefined>): string[] {
+  const byKey = new Map<string, { url: string; rank: number }>();
+  const order: string[] = [];
+
+  for (const list of lists) {
+    if (!list) continue;
+    for (const rawUrl of list) {
+      if (!rawUrl) continue;
+      const clean = rawUrl.replace(/\\u002F/gi, '/').replace(/\\\//g, '/').trim();
+      if (!/^https:\/\/i\.pinimg\.com\//i.test(clean) || isPinterestNoiseImage(clean)) continue;
+      const fileKey = clean.split('/').pop()?.split('?')[0]?.toLowerCase() || clean.toLowerCase();
+      const rank = getPinterestUrlRank(clean);
+      const existing = byKey.get(fileKey);
+      if (!existing) {
+        byKey.set(fileKey, { url: clean, rank });
+        order.push(fileKey);
+      } else if (rank > existing.rank) {
+        byKey.set(fileKey, { url: clean, rank });
+      }
+    }
+  }
+
+  return order
+    .map((key) => byKey.get(key)!.url)
+    .slice(0, 4);
+}
+
+function cleanPinterestTitle(rawTitle: string, twitterTitle?: string): string {
+  const tw = (twitterTitle || '').trim();
+  if (tw && !/^pinterest$/i.test(tw)) {
+    return tw;
+  }
+  const og = (rawTitle || '').trim();
+  if (!og || /^pinterest$/i.test(og)) return '';
+  const ideasMatch = og.match(/^\d+\+?\s+(.+?)\s+ideas(?:\s+in\s+\d{4})?\s*(?:\|.*)?$/i);
+  if (ideasMatch?.[1]) {
+    return ideasMatch[1].trim();
+  }
+  return og.replace(/\s*\|\s*Pinterest.*$/i, '').trim();
+}
+
 function extractPinterestPinImages(html: string, primaryCover: string): string[] {
-  const seenKeys = new Set<string>();
-  const results: string[] = [];
-
-  const addCandidate = (rawUrl: string) => {
-    if (!rawUrl || results.length >= 4) return;
-    const clean = rawUrl.replace(/\\u002F/gi, '/').replace(/\\\//g, '/').trim();
-    if (!/^https:\/\/i\.pinimg\.com\//i.test(clean)) return;
-    if (isPinterestNoiseImage(clean)) return;
-    const fileKey = clean.split('/').pop()?.split('?')[0]?.toLowerCase() || clean.toLowerCase();
-    if (seenKeys.has(fileKey)) return;
-    seenKeys.add(fileKey);
-    results.push(clean);
-  };
-
-  if (primaryCover && /^https:\/\/i\.pinimg\.com\//i.test(primaryCover)) {
-    addCandidate(primaryCover);
-  }
-
-  const pinMatches =
+  const matches =
     html.match(
-      /https?:\/\/i\.pinimg\.com\/(?:originals|1200x|736x|564x|474x|236x)\/[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp)/gi
+      /https?:\\?\/\\?\/i\.pinimg\.com\\?\/(?:originals|1200x|736x|564x|474x|236x|200x150|custom_covers\\?\/200x150)\\?\/[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp)/gi
     ) || [];
-  for (const match of pinMatches) {
-    addCandidate(match);
-    if (results.length >= 4) break;
-  }
+  return mergeUniquePinterestImages(primaryCover ? [primaryCover] : [], matches);
+}
 
-  return results;
+async function fetchPinterestOembed(boardUrl: string): Promise<{ title?: string; author?: string } | null> {
+  try {
+    const parsed = new URL(boardUrl);
+    if (!isPinterestHost(parsed.hostname)) return null;
+    const cleanUrl = `${parsed.origin}${parsed.pathname}`;
+    const res = await fetch(
+      `https://www.pinterest.com/oembed.json?url=${encodeURIComponent(cleanUrl)}`,
+      {
+        method: 'GET',
+        signal: AbortSignal.timeout(4000),
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+          Accept: 'application/json'
+        }
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { title?: string; author_name?: string };
+    const title = (data.title || '').trim();
+    const author = (data.author_name || '').trim();
+    if (!title && !author) return null;
+    return {
+      title: title && !/^pinterest$/i.test(title) ? title : undefined,
+      author: author || undefined
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function fetchPinterestBoardApiPreview(boardUrl: string): Promise<{
@@ -270,30 +341,68 @@ async function fetchPinterestBoardApiPreview(boardUrl: string): Promise<{
     const parsed = new URL(boardUrl);
     if (!parsed.hostname.toLowerCase().includes('pinterest.')) return null;
     const segments = parsed.pathname.split('/').filter(Boolean);
-    if (segments.length < 2) return null;
+    if (segments.length === 0) return null;
     const [username, slug] = segments;
     if (
-      ['pin', 'ideas', 'search', 'explore', 'today', '_'].includes(username.toLowerCase()) ||
       !username ||
-      !slug
+      ['pin', 'ideas', 'search', 'explore', 'today', '_', 'url_shortener'].includes(
+        username.toLowerCase()
+      )
     ) {
       return null;
     }
 
-    const sourcePath = `/${username}/${slug}/`;
     const headers = {
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-      'x-pinterest-pws-handler': 'www/[username]/[slug].js',
+      'x-pinterest-pws-handler': slug ? 'www/[username]/[slug].js' : 'www/[username].js',
       Accept: 'application/json'
     };
+
+    // User profile URL (/username/ or /username/_saved/): pull top public board covers
+    if (!slug || slug.startsWith('_')) {
+      const boardsRes = await fetch(
+        `https://www.pinterest.com/resource/BoardsResource/get/?source_url=${encodeURIComponent(
+          `/${username}/`
+        )}&data=${encodeURIComponent(
+          JSON.stringify({ options: { username, page_size: 6, field_set_key: 'profile_grid_item' } })
+        )}`,
+        { method: 'GET', headers, signal: AbortSignal.timeout(5000) }
+      );
+      if (!boardsRes.ok) return null;
+      const boardsJson = (await boardsRes.json()) as {
+        resource_response?: {
+          data?: Array<{
+            image_cover_hd_url?: string;
+            image_cover_url?: string;
+            cover_images?: Array<{ url?: string }>;
+          }>;
+        };
+      };
+      const covers: string[] = [];
+      for (const b of boardsJson?.resource_response?.data || []) {
+        const u = b.image_cover_hd_url || b.image_cover_url || b.cover_images?.[0]?.url;
+        if (u) covers.push(u);
+      }
+      const previewImages = mergeUniquePinterestImages(covers);
+      return previewImages.length > 0 ? { previewImages } : null;
+    }
+
+    const sourcePath = `/${username}/${slug}/`;
+    const inviteCode = parsed.searchParams.get('invite_code') || undefined;
+    const boardOptions: Record<string, string> = {
+      username,
+      slug,
+      field_set_key: 'detailed'
+    };
+    if (inviteCode) {
+      boardOptions.invite_code = inviteCode;
+    }
 
     const boardRes = await fetch(
       `https://www.pinterest.com/resource/BoardResource/get/?source_url=${encodeURIComponent(
         sourcePath
-      )}&data=${encodeURIComponent(
-        JSON.stringify({ options: { username, slug, field_set_key: 'detailed' } })
-      )}`,
+      )}&data=${encodeURIComponent(JSON.stringify({ options: boardOptions }))}`,
       { method: 'GET', headers, signal: AbortSignal.timeout(5500) }
     );
 
@@ -311,34 +420,27 @@ async function fetchPinterestBoardApiPreview(boardUrl: string): Promise<{
     const boardData = boardJson?.resource_response?.data;
     if (!boardData) return null;
 
-    const previewImages: string[] = [];
-    const seenKeys = new Set<string>();
-    const addUrl = (u?: string) => {
-      if (!u || !/^https:\/\/i\.pinimg\.com\//i.test(u) || isPinterestNoiseImage(u)) return;
-      const fileKey = u.split('/').pop()?.split('?')[0]?.toLowerCase() || u;
-      if (!seenKeys.has(fileKey)) {
-        seenKeys.add(fileKey);
-        previewImages.push(u);
-      }
-    };
-
+    const collected: string[] = [];
     const sizes = ['736x', '474x', '564x', '236x'];
     for (const sz of sizes) {
       for (const item of boardData.images?.[sz] || []) {
-        addUrl(item?.url);
-        if (previewImages.length >= 4) break;
+        if (item?.url) collected.push(item.url);
       }
-      if (previewImages.length >= 4) break;
     }
 
-    if (previewImages.length < 3 && boardData.id) {
+    if (mergeUniquePinterestImages(collected).length < 3 && boardData.id) {
       try {
+        const feedOptions: Record<string, string | number> = {
+          board_id: boardData.id,
+          page_size: 8
+        };
+        if (inviteCode) {
+          feedOptions.invite_code = inviteCode;
+        }
         const feedRes = await fetch(
           `https://www.pinterest.com/resource/BoardFeedResource/get/?source_url=${encodeURIComponent(
             sourcePath
-          )}&data=${encodeURIComponent(
-            JSON.stringify({ options: { board_id: boardData.id, page_size: 8 } })
-          )}`,
+          )}&data=${encodeURIComponent(JSON.stringify({ options: feedOptions }))}`,
           { method: 'GET', headers, signal: AbortSignal.timeout(5000) }
         );
         if (feedRes.ok) {
@@ -356,8 +458,7 @@ async function fetchPinterestBoardApiPreview(boardUrl: string): Promise<{
               pin?.images?.['564x']?.url ||
               pin?.images?.['236x']?.url ||
               pin?.images?.orig?.url;
-            addUrl(url);
-            if (previewImages.length >= 4) break;
+            if (url) collected.push(url);
           }
         }
       } catch {
@@ -367,7 +468,7 @@ async function fetchPinterestBoardApiPreview(boardUrl: string): Promise<{
 
     return {
       title: (boardData.name || '').trim() || undefined,
-      previewImages
+      previewImages: mergeUniquePinterestImages(collected)
     };
   } catch {
     return null;
@@ -400,11 +501,17 @@ function extractSeoPreview(html: string, finalUrl: string) {
     }
   }
 
+  const parsedFinal = new URL(finalUrl);
+  const isPinterest = isPinterestHost(parsedFinal.hostname);
+
   const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-  const title =
+  const rawTitle =
     metaMap['og:title'] ||
     metaMap['twitter:title'] ||
     (titleMatch ? decodeHtmlEntities(titleMatch[1]) : '');
+  const title = isPinterest
+    ? cleanPinterestTitle(rawTitle, metaMap['twitter:title'])
+    : rawTitle;
 
   const rawCover =
     metaMap['og:image:secure_url'] ||
@@ -415,11 +522,6 @@ function extractSeoPreview(html: string, finalUrl: string) {
     '';
 
   let coverImageUrl = toSafeHttpUrl(rawCover, finalUrl);
-  const parsedFinal = new URL(finalUrl);
-  const isPinterest =
-    parsedFinal.hostname.toLowerCase().includes('pinterest.') ||
-    parsedFinal.hostname.toLowerCase() === 'pin.it';
-
   if (isPinterest && coverImageUrl && isPinterestNoiseImage(coverImageUrl)) {
     coverImageUrl = '';
   }
@@ -438,8 +540,11 @@ function extractSeoPreview(html: string, finalUrl: string) {
     toSafeHttpUrl(rawIcon, finalUrl) ||
     `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsedFinal.hostname)}&sz=128`;
 
+  const description = metaMap['og:description'] || metaMap['twitter:description'] || metaMap['description'] || '';
+
   return {
     title,
+    description,
     coverImageUrl,
     iconUrl,
     resolvedUrl: finalUrl,
@@ -447,19 +552,69 @@ function extractSeoPreview(html: string, finalUrl: string) {
   };
 }
 
-async function fetchExternalHtml(startUrl: string): Promise<{ html: string; finalUrl: string }> {
+const LINK_PREVIEW_USER_AGENTS = [
+  'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+  'WhatsApp/2.23.20.0',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
+];
+
+function extractSoftRedirectUrl(html: string, currentUrl: string): string {
+  const refreshMatch = html.match(
+    /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'\s>]+)/i
+  );
+  if (refreshMatch?.[1]) {
+    const resolved = toSafeHttpUrl(decodeHtmlEntities(refreshMatch[1]), currentUrl);
+    if (resolved && resolved !== currentUrl) return resolved;
+  }
+
+  const parsedCurrent = new URL(currentUrl);
+  if (parsedCurrent.hostname.toLowerCase() === 'pin.it') {
+    const canonicalMatch =
+      html.match(/<link[^>]+rel=["']?canonical["']?[^>]+href=["']([^"']+)["']/i) ||
+      html.match(/property=["']og:url["'][^>]+content=["']([^"']+)["']/i);
+    if (canonicalMatch?.[1]) {
+      const resolved = toSafeHttpUrl(decodeHtmlEntities(canonicalMatch[1]), currentUrl);
+      if (resolved && !resolved.startsWith('https://pin.it')) {
+        return resolved;
+      }
+    }
+  }
+  return '';
+}
+
+async function fetchExternalHtmlWithUa(
+  startUrl: string,
+  userAgent: string
+): Promise<{ html: string; finalUrl: string }> {
   let currentUrl = (await assertSafeExternalUrl(startUrl)).toString();
+  const cookieJar = new Map<string, string>();
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const cookieHeader = Array.from(cookieJar.entries())
+      .map(([k, v]) => `${k}=${v}`)
+      .join('; ');
+
     const response = await fetch(currentUrl, {
       method: 'GET',
       redirect: 'manual',
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
-        'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+        'User-Agent': userAgent,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        ...(cookieHeader ? { Cookie: cookieHeader } : {})
       }
     });
+
+    const getSetCookie = (response.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;
+    const setCookies = typeof getSetCookie === 'function' ? getSetCookie.call(response.headers) : [];
+    for (const rawCookie of setCookies) {
+      const pair = rawCookie.split(';')[0];
+      const eqIdx = pair.indexOf('=');
+      if (eqIdx > 0) {
+        cookieJar.set(pair.slice(0, eqIdx).trim(), pair.slice(eqIdx + 1).trim());
+      }
+    }
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
@@ -476,32 +631,64 @@ async function fetchExternalHtml(startUrl: string): Promise<{ html: string; fina
     }
 
     const reader = response.body?.getReader();
+    let html: string;
     if (!reader) {
-      return { html: await response.text(), finalUrl: currentUrl };
-    }
-
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        total += value.byteLength;
-        if (total > MAX_HTML_BYTES) {
-          const slice = value.subarray(0, value.byteLength - (total - MAX_HTML_BYTES));
-          if (slice.byteLength > 0) chunks.push(slice);
-          await reader.cancel().catch(() => {});
-          break;
+      html = await response.text();
+    } else {
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > MAX_HTML_BYTES) {
+            const slice = value.subarray(0, value.byteLength - (total - MAX_HTML_BYTES));
+            if (slice.byteLength > 0) chunks.push(slice);
+            await reader.cancel().catch(() => {});
+            break;
+          }
+          chunks.push(value);
         }
-        chunks.push(value);
       }
+      html = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
     }
 
-    const html = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+    const softRedirect = extractSoftRedirectUrl(html, currentUrl);
+    if (softRedirect && hop < MAX_REDIRECTS) {
+      currentUrl = (await assertSafeExternalUrl(softRedirect)).toString();
+      continue;
+    }
+
     return { html, finalUrl: currentUrl };
   }
 
   throw new Error('Too many redirects while fetching gallery URL.');
+}
+
+async function fetchExternalHtml(startUrl: string): Promise<{ html: string; finalUrl: string }> {
+  let lastResult: { html: string; finalUrl: string } | null = null;
+  let lastError: unknown = null;
+
+  for (const ua of LINK_PREVIEW_USER_AGENTS) {
+    try {
+      const result = await fetchExternalHtmlWithUa(startUrl, ua);
+      lastResult = result;
+      const parsedFinal = new URL(result.finalUrl);
+      if (!isPinterestHost(parsedFinal.hostname)) {
+        return result;
+      }
+      const seo = extractSeoPreview(result.html, result.finalUrl);
+      if (seo.coverImageUrl || seo.previewImages.length > 0) {
+        return result;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  if (lastResult) return lastResult;
+  throw lastError instanceof Error ? lastError : new Error('Unable to fetch gallery metadata.');
 }
 
 async function fetchExternalImage(startUrl: string): Promise<{ buffer: Buffer; contentType: string }> {
@@ -514,7 +701,7 @@ async function fetchExternalImage(startUrl: string): Promise<{ buffer: Buffer; c
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (compatible; ClientLedger/1.7; +https://yannym.github.io/client-ledger/)',
+          'Mozilla/5.0 (compatible; ClientLedger/1.8; +https://yannym.github.io/client-ledger/)',
         Accept: 'image/avif,image/webp,image/apng,image/jpeg,image/png,image/*;q=0.8'
       }
     });
@@ -608,11 +795,27 @@ function cleanThreadsBio(rawBio: string): string {
     .trim();
 }
 
+function applyInstagramHtmlPreview(
+  html: string,
+  finalUrl: string,
+  state: { title: string; bio: string; avatarUrl: string }
+): void {
+  if (/\/accounts\/login/i.test(finalUrl)) return;
+  const seo = extractSeoPreview(html, finalUrl);
+  if (!state.title && seo.title && !/^login\s*[•·]/i.test(seo.title)) {
+    state.title = seo.title.replace(/\s*[•·]\s*Instagram photos and videos.*$/i, '').trim();
+  }
+  if (!state.bio && seo.description && !/welcome back to instagram/i.test(seo.description)) {
+    state.bio = seo.description;
+  }
+  if (seo.coverImageUrl && !isInstagramStaticIcon(seo.coverImageUrl)) {
+    state.avatarUrl = seo.coverImageUrl;
+  }
+}
+
 async function fetchInstagramProfilePreview(username: string) {
   const profileUrl = `https://www.instagram.com/${username}/`;
-  let title = '';
-  let bio = '';
-  let avatarUrl = '';
+  const state = { title: '', bio: '', avatarUrl: '' };
 
   // 1. Try Instagram web_profile_info public JSON endpoint (returns HD avatar & bio when not rate-limited)
   try {
@@ -643,12 +846,12 @@ async function fetchInstagramProfilePreview(username: string) {
       const u = json?.data?.user;
       if (u) {
         const fullName = (u.full_name || '').trim();
-        title = fullName ? `${fullName} (@${username})` : `@${username}`;
-        bio = (u.biography || '').trim();
+        state.title = fullName ? `${fullName} (@${username})` : `@${username}`;
+        state.bio = (u.biography || '').trim();
         const rawAvatar = u.profile_pic_url_hd || u.profile_pic_url || '';
         const safeAvatar = toSafeHttpUrl(rawAvatar, profileUrl);
         if (!isInstagramStaticIcon(safeAvatar)) {
-          avatarUrl = safeAvatar;
+          state.avatarUrl = safeAvatar;
         }
       }
     }
@@ -657,38 +860,17 @@ async function fetchInstagramProfilePreview(username: string) {
   }
 
   // 2. Fallback: Fetch Instagram OpenGraph HTML directly
-  if (!avatarUrl) {
+  if (!state.avatarUrl) {
     try {
       const { html, finalUrl } = await fetchExternalHtml(profileUrl);
-      const isLoginWall = /\/accounts\/login/i.test(finalUrl);
-      if (!isLoginWall) {
-        const seo = extractSeoPreview(html, finalUrl);
-        const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
-        let ogDesc = '';
-        for (const tag of metaTags) {
-          const attrs = parseAttributes(tag);
-          const key = (attrs.property || attrs.name || '').toLowerCase().trim();
-          if ((key === 'og:description' || key === 'description') && attrs.content && !ogDesc) {
-            ogDesc = attrs.content;
-          }
-        }
-        if (!title && seo.title && !/^login\s*[•·]/i.test(seo.title)) {
-          title = seo.title.replace(/\s*[•·]\s*Instagram photos and videos.*$/i, '').trim();
-        }
-        if (!bio && ogDesc && !/welcome back to instagram/i.test(ogDesc)) {
-          bio = ogDesc;
-        }
-        if (seo.coverImageUrl && !isInstagramStaticIcon(seo.coverImageUrl)) {
-          avatarUrl = seo.coverImageUrl;
-        }
-      }
+      applyInstagramHtmlPreview(html, finalUrl, state);
     } catch {
       // Fall through to Meta Threads
     }
   }
 
   // 3. Meta Threads mirror (shares identical Instagram username, HD profile pic, full name, and bio without IG login wall)
-  if (!avatarUrl || !bio) {
+  if (!state.avatarUrl || !state.bio) {
     try {
       const threadsUrl = `https://www.threads.com/@${username}`;
       const { html, finalUrl } = await fetchExternalHtml(threadsUrl);
@@ -700,24 +882,15 @@ async function fetchInstagramProfilePreview(username: string) {
           isInstagramStaticIcon(seo.coverImageUrl);
 
         if (!isThreadsGeneric) {
-          const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
-          let ogDesc = '';
-          for (const tag of metaTags) {
-            const attrs = parseAttributes(tag);
-            const key = (attrs.property || attrs.name || '').toLowerCase().trim();
-            if ((key === 'og:description' || key === 'description') && attrs.content && !ogDesc) {
-              ogDesc = attrs.content;
-            }
-          }
           const cleanedTitle = cleanThreadsTitle(seo.title);
-          if (!title && cleanedTitle) {
-            title = cleanedTitle;
+          if (!state.title && cleanedTitle) {
+            state.title = cleanedTitle;
           }
-          if (!bio && ogDesc) {
-            bio = cleanThreadsBio(ogDesc);
+          if (!state.bio && seo.description) {
+            state.bio = cleanThreadsBio(seo.description);
           }
-          if (!avatarUrl && seo.coverImageUrl && !isInstagramStaticIcon(seo.coverImageUrl)) {
-            avatarUrl = seo.coverImageUrl;
+          if (!state.avatarUrl && seo.coverImageUrl && !isInstagramStaticIcon(seo.coverImageUrl)) {
+            state.avatarUrl = seo.coverImageUrl;
           }
         }
       }
@@ -727,7 +900,7 @@ async function fetchInstagramProfilePreview(username: string) {
   }
 
   // 4. Fallback for IG accounts without Threads: Internet Archive Wayback Machine snapshot
-  if (!avatarUrl && !bio) {
+  if (!state.avatarUrl && !state.bio) {
     try {
       const wbRes = await fetch(
         `https://archive.org/wayback/available?url=${encodeURIComponent(profileUrl)}`,
@@ -747,27 +920,7 @@ async function fetchInstagramProfilePreview(username: string) {
         const snapUrl = rawSnapUrl.replace(/^http:\/\//i, 'https://');
         if (snapUrl) {
           const { html, finalUrl } = await fetchExternalHtml(snapUrl);
-          if (!/\/accounts\/login/i.test(finalUrl)) {
-            const seo = extractSeoPreview(html, finalUrl);
-            const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
-            let ogDesc = '';
-            for (const tag of metaTags) {
-              const attrs = parseAttributes(tag);
-              const key = (attrs.property || attrs.name || '').toLowerCase().trim();
-              if ((key === 'og:description' || key === 'description') && attrs.content && !ogDesc) {
-                ogDesc = attrs.content;
-              }
-            }
-            if (!title && seo.title && !/^login\s*[•·]/i.test(seo.title)) {
-              title = seo.title.replace(/\s*[•·]\s*Instagram photos and videos.*$/i, '').trim();
-            }
-            if (!bio && ogDesc && !/welcome back to instagram/i.test(ogDesc)) {
-              bio = ogDesc;
-            }
-            if (seo.coverImageUrl && !isInstagramStaticIcon(seo.coverImageUrl)) {
-              avatarUrl = seo.coverImageUrl;
-            }
-          }
+          applyInstagramHtmlPreview(html, finalUrl, state);
         }
       }
     } catch {
@@ -776,14 +929,14 @@ async function fetchInstagramProfilePreview(username: string) {
   }
 
   // 5. Google Search Grounding via Gemini API fallback
-  if (!avatarUrl || !bio) {
+  if (!state.avatarUrl || !state.bio) {
     try {
       const geminiRes = await fetchSocialViaGeminiSearch('instagram', username);
       if (geminiRes) {
-        if (!title && geminiRes.title) title = geminiRes.title;
-        if (!bio && geminiRes.bio) bio = geminiRes.bio;
-        if (!avatarUrl && geminiRes.avatarUrl && !isInstagramStaticIcon(geminiRes.avatarUrl)) {
-          avatarUrl = toSafeHttpUrl(geminiRes.avatarUrl, profileUrl);
+        if (!state.title && geminiRes.title) state.title = geminiRes.title;
+        if (!state.bio && geminiRes.bio) state.bio = geminiRes.bio;
+        if (!state.avatarUrl && geminiRes.avatarUrl && !isInstagramStaticIcon(geminiRes.avatarUrl)) {
+          state.avatarUrl = toSafeHttpUrl(geminiRes.avatarUrl, profileUrl);
         }
       }
     } catch {
@@ -794,10 +947,9 @@ async function fetchInstagramProfilePreview(username: string) {
   return {
     handle: username,
     profileUrl,
-    title: title || `@${username}`,
-    bio,
-    avatarUrl,
-    previewImages: [] as string[]
+    title: state.title || `@${username}`,
+    bio: state.bio,
+    avatarUrl: state.avatarUrl
   };
 }
 
@@ -815,48 +967,73 @@ async function startServer() {
     try {
       const { html, finalUrl } = await fetchExternalHtml(rawUrl);
       const preview = extractSeoPreview(html, finalUrl);
+      const parsedFinal = new URL(finalUrl);
 
-      if (finalUrl.toLowerCase().includes('pinterest.')) {
-        const boardApi = await fetchPinterestBoardApiPreview(finalUrl);
-        if (boardApi) {
-          if (boardApi.title && (!preview.title || /^pinterest$/i.test(preview.title.trim()))) {
-            preview.title = boardApi.title;
+      if (isPinterestHost(parsedFinal.hostname)) {
+        const cleanPath = parsedFinal.pathname.replace(/\/+$/, '');
+        const isGenericHomepage = cleanPath === '' || /^\/login/i.test(cleanPath);
+
+        if (isGenericHomepage) {
+          preview.title = '';
+          preview.coverImageUrl = '';
+          preview.previewImages = [];
+        } else {
+          const [boardApi, oembed] = await Promise.all([
+            fetchPinterestBoardApiPreview(finalUrl),
+            !preview.title ? fetchPinterestOembed(finalUrl) : Promise.resolve(null)
+          ]);
+
+          if (oembed?.title && (!preview.title || /^pinterest$/i.test(preview.title.trim()))) {
+            preview.title = oembed.title;
           }
-          if (boardApi.previewImages.length > 0) {
-            const merged = Array.from(
-              new Set([...boardApi.previewImages, ...(preview.previewImages || [])])
-            ).slice(0, 4);
-            preview.previewImages = merged;
-            preview.coverImageUrl = merged[0] || preview.coverImageUrl;
-          }
-        }
-        if (!preview.coverImageUrl || preview.previewImages.length === 0) {
-          try {
-            const geminiPin = await fetchSocialViaGeminiSearch('pinterest', rawUrl);
-            if (geminiPin) {
-              if (geminiPin.title && (!preview.title || /^pinterest$/i.test(preview.title.trim()))) {
-                preview.title = geminiPin.title;
-              }
-              if (geminiPin.coverImageUrl && !isPinterestNoiseImage(geminiPin.coverImageUrl)) {
-                preview.coverImageUrl = toSafeHttpUrl(geminiPin.coverImageUrl, finalUrl);
-              }
-              if (geminiPin.previewImages && geminiPin.previewImages.length > 0) {
-                const cleanPins = geminiPin.previewImages.filter((u) => !isPinterestNoiseImage(u));
-                const merged = Array.from(
-                  new Set([...cleanPins, ...(preview.previewImages || [])])
-                ).slice(0, 4);
-                preview.previewImages = merged;
-                if (!preview.coverImageUrl && merged[0]) preview.coverImageUrl = merged[0];
-              }
+
+          if (boardApi) {
+            if (boardApi.title && (!preview.title || /^pinterest$/i.test(preview.title.trim()))) {
+              preview.title = boardApi.title;
             }
-          } catch {
-            // Ignore Gemini pin fallback error
+            if (boardApi.previewImages.length > 0) {
+              const merged = mergeUniquePinterestImages(
+                boardApi.previewImages,
+                preview.previewImages
+              );
+              preview.previewImages = merged;
+              preview.coverImageUrl = merged[0] || preview.coverImageUrl;
+            }
+          }
+
+          if (!preview.coverImageUrl || preview.previewImages.length === 0) {
+            try {
+              const geminiPin = await fetchSocialViaGeminiSearch('pinterest', rawUrl);
+              if (geminiPin) {
+                if (geminiPin.title && (!preview.title || /^pinterest$/i.test(preview.title.trim()))) {
+                  preview.title = geminiPin.title;
+                }
+                const geminiCover =
+                  geminiPin.coverImageUrl && !isPinterestNoiseImage(geminiPin.coverImageUrl)
+                    ? toSafeHttpUrl(geminiPin.coverImageUrl, finalUrl)
+                    : '';
+                const merged = mergeUniquePinterestImages(
+                  geminiPin.previewImages,
+                  geminiCover ? [geminiCover] : [],
+                  preview.previewImages
+                );
+                if (merged.length > 0) {
+                  preview.previewImages = merged;
+                  preview.coverImageUrl = merged[0];
+                } else if (geminiCover) {
+                  preview.coverImageUrl = geminiCover;
+                }
+              }
+            } catch {
+              // Ignore Gemini pin fallback error
+            }
           }
         }
       }
 
+      const { description: _description, ...galleryPreview } = preview;
       res.setHeader('Cache-Control', 'public, max-age=3600');
-      res.json(preview);
+      res.json(galleryPreview);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to fetch gallery metadata.';
       res.status(422).json({ error: message });

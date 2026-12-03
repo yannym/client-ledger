@@ -6,9 +6,11 @@ import {
   fetchGalleryPreview,
   fetchInstagramPreview,
   fetchPinterestPreview,
+  isPinterestNoiseImage,
   isSafeHttpUrl,
   normalizeExternalUrl,
-  resolveInstagramImageSrc
+  resolveInstagramImageSrc,
+  resolvePinterestImageSrc
 } from '../utils/galleryPreview';
 import { downloadClientShareCardJpeg } from '../utils/shareClientCard';
 import {
@@ -78,6 +80,43 @@ function InstagramImg({
   );
 }
 
+function PinterestImg({
+  src,
+  alt,
+  className,
+  onPermanentFail
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  onPermanentFail?: () => void;
+}) {
+  const [stage, setStage] = useState(0);
+
+  useEffect(() => {
+    setStage(0);
+  }, [src]);
+
+  const resolved = resolvePinterestImageSrc(src, stage);
+  if (!resolved) return null;
+
+  return (
+    <img
+      src={resolved}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (stage < 2) {
+          setStage((s) => s + 1);
+        } else {
+          onPermanentFail?.();
+        }
+      }}
+      className={className}
+    />
+  );
+}
+
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'CL';
@@ -119,17 +158,23 @@ export default function ClientDetailPanel({
   const [planSavedFlash, setPlanSavedFlash] = useState(false);
 
   useEffect(() => {
-    setShootUrlInput(client?.pastShootUrl || '');
-    setCoverErrorMsg('');
-    setCoverLoadError(false);
-    setIconLoadError(false);
     setPinterestErrorMsg('');
     setFailedPinUrls(new Set());
     setPinterestLightboxOpen(false);
     setIsPullingPinterest(false);
+  }, [client?.id, client?.pinterest]);
+
+  useEffect(() => {
     setInstagramErrorMsg('');
     setFailedIgUrls(new Set());
     setIsPullingInstagram(false);
+  }, [client?.id, client?.instagram]);
+
+  useEffect(() => {
+    setShootUrlInput(client?.pastShootUrl || '');
+    setCoverErrorMsg('');
+    setCoverLoadError(false);
+    setIconLoadError(false);
     setModelingConcept(client?.modelingConcept || '');
     setModelingLocation(client?.modelingLocation || '');
     setModelingPricing(client?.modelingPricing || '');
@@ -139,10 +184,6 @@ export default function ClientDetailPanel({
     client?.id,
     client?.pastShootUrl,
     client?.pastShootCoverUrl,
-    client?.pinterest,
-    client?.pinterestCoverUrl,
-    client?.instagram,
-    client?.instagramAvatarUrl,
     client?.modelingConcept,
     client?.modelingLocation,
     client?.modelingPricing,
@@ -164,8 +205,8 @@ export default function ClientDetailPanel({
   const clientId = client?.id || '';
   const clientPinterestFetchedUrl = client?.pinterestFetchedUrl;
   const clientPinterestHasMedia = Boolean(
-    client?.pinterestCoverUrl ||
-      (client?.pinterestPreviewImages && client.pinterestPreviewImages.length > 0)
+    (client?.pinterestCoverUrl && !isPinterestNoiseImage(client.pinterestCoverUrl)) ||
+      client?.pinterestPreviewImages?.some((u) => !isPinterestNoiseImage(u))
   );
 
   useEffect(() => {
@@ -255,7 +296,6 @@ export default function ClientDetailPanel({
           instagramAvatarUrl: preview.avatarUrl || undefined,
           instagramTitle: preview.title || undefined,
           instagramBio: preview.bio || undefined,
-          instagramPreviewImages: undefined,
           instagramFetchedHandle: validIgHandle
         });
       })
@@ -299,7 +339,7 @@ export default function ClientDetailPanel({
       ...(client.pinterestCoverUrl ? [client.pinterestCoverUrl] : [])
     ];
     return Array.from(new Set(combined)).filter(
-      (url) => isSafeHttpUrl(url) && !failedPinUrls.has(url)
+      (url) => isSafeHttpUrl(url) && !isPinterestNoiseImage(url) && !failedPinUrls.has(url)
     );
   }, [client, failedPinUrls]);
 
@@ -423,7 +463,6 @@ export default function ClientDetailPanel({
         instagramAvatarUrl: preview.avatarUrl || undefined,
         instagramTitle: preview.title || undefined,
         instagramBio: preview.bio || undefined,
-        instagramPreviewImages: undefined,
         instagramFetchedHandle: validIgHandle
       });
       if (!preview.avatarUrl && !preview.bio) {
@@ -475,7 +514,6 @@ export default function ClientDetailPanel({
             instagramAvatarUrl: igPreview.avatarUrl || undefined,
             instagramTitle: igPreview.title || undefined,
             instagramBio: igPreview.bio || undefined,
-            instagramPreviewImages: undefined,
             instagramFetchedHandle: validIgHandle
           };
           cardClient = { ...cardClient, ...igUpdates };
@@ -1089,51 +1127,47 @@ export default function ClientDetailPanel({
                   className="block w-full h-full cursor-pointer text-left"
                 >
                   {pinterestImages.length === 1 ? (
-                    <img
+                    <PinterestImg
                       src={pinterestImages[0]}
                       alt={client.pinterestTitle || `${client.name} Pinterest aesthetic`}
-                      referrerPolicy="no-referrer"
-                      onError={() => handlePinImageError(pinterestImages[0])}
+                      onPermanentFail={() => handlePinImageError(pinterestImages[0])}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                   ) : pinterestImages.length === 2 ? (
                     <div className="grid grid-cols-2 gap-0.5 w-full h-full">
                       {pinterestImages.slice(0, 2).map((imgUrl, idx) => (
-                        <img
-                          key={imgUrl}
-                          src={imgUrl}
-                          alt={
-                            client.pinterestTitle
-                              ? `${client.pinterestTitle} pin ${idx + 1}`
-                              : `Pinterest pin ${idx + 1}`
-                          }
-                          referrerPolicy="no-referrer"
-                          onError={() => handlePinImageError(imgUrl)}
-                          className="w-full h-full object-cover"
-                        />
+                        <React.Fragment key={imgUrl}>
+                          <PinterestImg
+                            src={imgUrl}
+                            alt={
+                              client.pinterestTitle
+                                ? `${client.pinterestTitle} pin ${idx + 1}`
+                                : `Pinterest pin ${idx + 1}`
+                            }
+                            onPermanentFail={() => handlePinImageError(imgUrl)}
+                            className="w-full h-full object-cover"
+                          />
+                        </React.Fragment>
                       ))}
                     </div>
                   ) : (
                     <div className="grid grid-cols-3 grid-rows-2 gap-0.5 w-full h-full">
-                      <img
+                      <PinterestImg
                         src={pinterestImages[0]}
                         alt={client.pinterestTitle || 'Pinterest board featured pin'}
-                        referrerPolicy="no-referrer"
-                        onError={() => handlePinImageError(pinterestImages[0])}
+                        onPermanentFail={() => handlePinImageError(pinterestImages[0])}
                         className="col-span-2 row-span-2 w-full h-full object-cover"
                       />
-                      <img
+                      <PinterestImg
                         src={pinterestImages[1]}
                         alt="Pinterest board pin 2"
-                        referrerPolicy="no-referrer"
-                        onError={() => handlePinImageError(pinterestImages[1])}
+                        onPermanentFail={() => handlePinImageError(pinterestImages[1])}
                         className="col-span-1 row-span-1 w-full h-full object-cover"
                       />
-                      <img
+                      <PinterestImg
                         src={pinterestImages[2]}
                         alt="Pinterest board pin 3"
-                        referrerPolicy="no-referrer"
-                        onError={() => handlePinImageError(pinterestImages[2])}
+                        onPermanentFail={() => handlePinImageError(pinterestImages[2])}
                         className="col-span-1 row-span-1 w-full h-full object-cover"
                       />
                     </div>
@@ -1366,22 +1400,21 @@ export default function ClientDetailPanel({
             </div>
             <div className="p-4 overflow-y-auto bg-[#F3F4F6] dark:bg-[#0D0D11]">
               {pinterestImages.length === 1 ? (
-                <img
+                <PinterestImg
                   src={pinterestImages[0]}
                   alt={client.pinterestTitle || 'Pinterest board aesthetic'}
-                  referrerPolicy="no-referrer"
                   className="w-full max-h-[72vh] object-contain mx-auto rounded-md"
                 />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {pinterestImages.map((imgUrl, idx) => (
-                    <img
-                      key={imgUrl}
-                      src={imgUrl}
-                      alt={`Pinterest aesthetic preview ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-72 object-cover rounded-md border border-[#CBD5E1] dark:border-[#2C2C35]"
-                    />
+                    <React.Fragment key={imgUrl}>
+                      <PinterestImg
+                        src={imgUrl}
+                        alt={`Pinterest aesthetic preview ${idx + 1}`}
+                        className="w-full h-72 object-cover rounded-md border border-[#CBD5E1] dark:border-[#2C2C35]"
+                      />
+                    </React.Fragment>
                   ))}
                 </div>
               )}

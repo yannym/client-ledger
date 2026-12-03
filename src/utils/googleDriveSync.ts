@@ -85,8 +85,6 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 
 export const getAccessToken = (): string | null => cachedAccessToken;
 
-export const getCurrentAuthUser = (): User | null => auth.currentUser;
-
 export const logoutGoogle = async (): Promise<void> => {
   cachedAccessToken = null;
   await signOut(auth);
@@ -275,11 +273,6 @@ function sanitizeClientArray(items: unknown[]): ClientRecord[] {
         typeof item.instagramAvatarUrl === 'string' ? item.instagramAvatarUrl : undefined,
       instagramTitle: typeof item.instagramTitle === 'string' ? item.instagramTitle : undefined,
       instagramBio: typeof item.instagramBio === 'string' ? item.instagramBio : undefined,
-      instagramPreviewImages: Array.isArray(item.instagramPreviewImages)
-        ? item.instagramPreviewImages
-            .filter((u): u is string => typeof u === 'string' && /^https?:\/\//i.test(u))
-            .slice(0, 6)
-        : undefined,
       instagramFetchedHandle:
         typeof item.instagramFetchedHandle === 'string' ? item.instagramFetchedHandle : undefined,
       modelingConcept: typeof item.modelingConcept === 'string' ? item.modelingConcept : undefined,
@@ -331,10 +324,6 @@ export function mergeCatalogClients(
         instagramAvatarUrl: c.instagramAvatarUrl || existing.instagramAvatarUrl,
         instagramTitle: c.instagramTitle || existing.instagramTitle,
         instagramBio: c.instagramBio || existing.instagramBio,
-        instagramPreviewImages:
-          c.instagramPreviewImages && c.instagramPreviewImages.length > 0
-            ? c.instagramPreviewImages
-            : existing.instagramPreviewImages,
         instagramFetchedHandle: c.instagramFetchedHandle || existing.instagramFetchedHandle
       });
     }

@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { ClientRecord, ClientStatus, ParsedClientDraft } from '../types';
+import { downloadBlobFile } from './fileDownload';
 
 export type FieldKey =
   | 'messageId'
@@ -49,10 +50,6 @@ export const FIELD_LABELS: Record<FieldKey, string> = {
   honeybookUrl: 'HoneyBook URL',
   notes: 'Inquiry Message / Notes'
 };
-
-export const SAMPLE_HONEYBOOK_CSV = `Project Name,Client Name,Email,Phone Number,Instagram Handle,Project Location,Inquiry Date,Project Date,Project Type,Pipeline Stage,Total Value,Tags,Notes
-"Vega & Cruz Coastal Vows","Camila Vega & Mateo Cruz","camila@vegacostal.com","(831) 402-9914","@camilavega","Carmel-by-the-Sea, CA","2026-11-18","2027-08-14","Elopement","Inquiry","$4,500","coastal, film, referral","Looking for documentary 35mm film coverage along Highway 1."
-"Nadia Vance Studio Portraits","Nadia Vance","nadia@nadiavance.co","(312) 558-1029","@nadiavance","West Loop, Chicago, IL","2026-11-21","2026-12-12","Editorial Portrait","Booked","$1,800","studio, lookbook","Needs monochrome and warm tungsten portraits for winter exhibition."`;
 
 export function cleanSentinel(raw: string | undefined): string {
   const trimmed = (raw || '').trim();
@@ -150,7 +147,14 @@ export function normalizeInstagram(raw: string): string {
 export function normalizeUrl(raw: string): string {
   const cleaned = cleanSentinel(raw);
   if (!cleaned) return '';
-  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  const embeddedMatch = cleaned.match(/https?:\/\/[^\s<>"')]+/i);
+  if (embeddedMatch) {
+    return embeddedMatch[0].replace(/[.,;!?]+$/, '');
+  }
+  const bareDomainMatch = cleaned.match(/(?:^|\s)((?:www\.)?(?:pin\.it|pinterest\.[a-z.]+|honeybook\.com)[^\s<>"')]*)/i);
+  if (bareDomainMatch?.[1]) {
+    return `https://${bareDomainMatch[1].replace(/[.,;!?]+$/, '')}`;
+  }
   return '';
 }
 
@@ -669,4 +673,10 @@ export function exportClientsToCSV(clients: ClientRecord[]): string {
   );
 
   return [headers.join(','), ...rows].join('\n');
+}
+
+export function downloadClientsCSV(clients: ClientRecord[], filenamePrefix = 'client-ledger'): void {
+  const csv = exportClientsToCSV(clients);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  downloadBlobFile(blob, `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`);
 }

@@ -1,6 +1,7 @@
 import { ClientRecord } from '../types';
 import { formatDisplayDate } from './clientSearch';
-import { isSafeHttpUrl } from './galleryPreview';
+import { downloadBlobFile } from './fileDownload';
+import { isPinterestNoiseImage, isSafeHttpUrl } from './galleryPreview';
 
 export interface ShareClientCardResult {
   filename: string;
@@ -300,7 +301,7 @@ export async function downloadClientShareCardJpeg(
       [
         ...(client.pinterestPreviewImages || []),
         ...(client.pinterestCoverUrl ? [client.pinterestCoverUrl] : [])
-      ].filter((u) => isSafeHttpUrl(u))
+      ].filter((u) => isSafeHttpUrl(u) && !isPinterestNoiseImage(u))
     )
   ).slice(0, 4);
 
@@ -822,14 +823,7 @@ export async function downloadClientShareCardJpeg(
     });
 
     const filename = `${slugifyFilename(fullTitle)}-client-card.jpg`;
-    const downloadUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+    downloadBlobFile(blob, filename);
 
     return {
       filename,

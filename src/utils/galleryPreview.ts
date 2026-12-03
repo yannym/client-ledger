@@ -6,7 +6,7 @@ export interface GalleryPreviewResult {
   previewImages?: string[];
 }
 
-const GALLERY_CACHE_KEY = 'AtelierLedger_GalleryCache_v2';
+const GALLERY_CACHE_KEY = 'AtelierLedger_GalleryCache_v3';
 const GALLERY_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 interface CachedGalleryEntry extends GalleryPreviewResult {
@@ -26,27 +26,20 @@ export function isSafeHttpUrl(raw?: string): boolean {
 export function normalizeExternalUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const embeddedMatch = trimmed.match(/https?:\/\/[^\s<>"')]+/i);
+  const candidate = embeddedMatch
+    ? embeddedMatch[0].replace(/[.,;!?]+$/, '')
+    : /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed.split(/\s+/)[0]}`;
   try {
-    const parsed = new URL(withScheme);
+    const parsed = new URL(candidate);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
       return parsed.toString();
     }
     return '';
   } catch {
     return '';
-  }
-}
-
-export function isPinterestUrl(raw?: string): boolean {
-  if (!raw) return false;
-  const normalized = normalizeExternalUrl(raw);
-  if (!normalized) return false;
-  try {
-    const host = new URL(normalized).hostname.toLowerCase();
-    return host.includes('pinterest.') || host === 'pin.it';
-  } catch {
-    return false;
   }
 }
 
@@ -76,17 +69,45 @@ function saveGalleryCache(cache: Record<string, CachedGalleryEntry>) {
   }
 }
 
-function isPinterestNoiseImage(url?: string): boolean {
+export function isPinterestNoiseImage(url?: string): boolean {
   if (!url) return true;
-  return /d53b014d86a6b6761bf649a0ed813c2b/i.test(url);
+  if (/d53b014d86a6b6761bf649a0ed813c2b/i.test(url)) return true;
+  if (/default_open_graph|facebook_share_image|logo_transparent|s\.pinimg\.com\/webapp\//i.test(url)) {
+    return true;
+  }
+  if (/\/(30x30|50x50|60x60|75x75|140x140)(?:_RS)?\//i.test(url)) return true;
+  return false;
 }
 
 function cleanPreviewList(list?: unknown): string[] | undefined {
   if (!Array.isArray(list)) return undefined;
-  const filtered = list
-    .filter((u): u is string => typeof u === 'string' && isSafeHttpUrl(u) && !isPinterestNoiseImage(u))
-    .slice(0, 4);
+  const seenKeys = new Set<string>();
+  const filtered: string[] = [];
+  for (const item of list) {
+    if (typeof item !== 'string' || !isSafeHttpUrl(item) || isPinterestNoiseImage(item)) continue;
+    const key = item.split('/').pop()?.split('?')[0]?.toLowerCase() || item.toLowerCase();
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    filtered.push(item);
+    if (filtered.length >= 4) break;
+  }
   return filtered.length > 0 ? filtered : undefined;
+}
+
+export function resolvePinterestImageSrc(rawUrl: string, stage: number): string {
+  if (!isSafeHttpUrl(rawUrl) || isPinterestNoiseImage(rawUrl)) return '';
+  if (stage === 0) return rawUrl;
+  if (stage === 1) return `./api/image-proxy?url=${encodeURIComponent(rawUrl)}`;
+  if (stage === 2) return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=1000&output=jpg`;
+  return '';
+}
+
+function cleanPinterestTitleClient(rawTitle?: string): string {
+  const title = (rawTitle || '').trim();
+  if (!title || /^pinterest$/i.test(title)) return '';
+  const ideasMatch = title.match(/^\d+\+?\s+(.+?)\s+ideas(?:\s+in\s+\d{4})?\s*(?:\|.*)?$/i);
+  if (ideasMatch?.[1]) return ideasMatch[1].trim();
+  return title.replace(/\s*\|\s*Pinterest.*$/i, '').trim();
 }
 
 export async function fetchGalleryPreview(
@@ -101,13 +122,18 @@ export async function fetchGalleryPreview(
   const cache = loadGalleryCache();
   if (!options?.bypassCache && cache[normalizedUrl]) {
     const cached = cache[normalizedUrl];
-    if (cached.coverImageUrl || cached.iconUrl || (cached.previewImages && cached.previewImages.length > 0)) {
+    const cleanCover =
+      isSafeHttpUrl(cached.coverImageUrl) && !isPinterestNoiseImage(cached.coverImageUrl)
+        ? cached.coverImageUrl
+        : '';
+    const cleanList = cleanPreviewList(cached.previewImages);
+    if (cleanCover || cleanList) {
       return {
         title: cached.title,
-        coverImageUrl: cached.coverImageUrl,
+        coverImageUrl: cleanCover || cleanList?.[0] || '',
         iconUrl: cached.iconUrl,
         resolvedUrl: cached.resolvedUrl,
-        previewImages: cleanPreviewList(cached.previewImages)
+        previewImages: cleanList
       };
     }
   }
@@ -134,15 +160,17 @@ export async function fetchGalleryPreview(
         resolvedUrl: isSafeHttpUrl(data.resolvedUrl) ? data.resolvedUrl! : normalizedUrl,
         previewImages
       };
-      cache[normalizedUrl] = { ...result, cachedAt: Date.now() };
-      saveGalleryCache(cache);
+      if (result.coverImageUrl || result.previewImages) {
+        cache[normalizedUrl] = { ...result, cachedAt: Date.now() };
+        saveGalleryCache(cache);
+      }
       return result;
     }
   } catch {
     // Fall through to static-host fallback
   }
 
-  // 2. Fallback for static hosting (e.g. GitHub Pages): Microlink public OpenGraph API
+  // 2. Fallback for static hosting (e.g. GitHub Pages): Microlink public OpenGraph API (iMessage-style OG pull)
   try {
     const mlRes = await fetch(
       `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}`,
@@ -162,13 +190,13 @@ export async function fetchGalleryPreview(
       const rawCover = isSafeHttpUrl(d?.image?.url) ? d!.image!.url! : '';
       const cover = !isPinterestNoiseImage(rawCover) ? rawCover : '';
       const result: GalleryPreviewResult = {
-        title: d?.title || '',
+        title: cleanPinterestTitleClient(d?.title) || d?.title || '',
         coverImageUrl: cover,
         iconUrl: isSafeHttpUrl(d?.logo?.url) ? d!.logo!.url! : fallbackFavicon,
         resolvedUrl: isSafeHttpUrl(d?.url) ? d!.url! : normalizedUrl,
         previewImages: cover ? [cover] : undefined
       };
-      if (result.coverImageUrl || result.title) {
+      if (result.coverImageUrl) {
         cache[normalizedUrl] = { ...result, cachedAt: Date.now() };
         saveGalleryCache(cache);
       }
@@ -186,6 +214,33 @@ export async function fetchGalleryPreview(
   };
 }
 
+const inFlightPinterestRequests = new Map<string, Promise<GalleryPreviewResult>>();
+
+async function fetchPinterestViaJinaReader(targetUrl: string): Promise<{
+  title?: string;
+  previewImages: string[];
+} | null> {
+  try {
+    const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
+      headers: { Accept: 'text/plain' },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!res.ok) return null;
+    const md = await res.text();
+    const titleMatch = md.match(/^Title:\s*(.+)$/m);
+    const title = cleanPinterestTitleClient(titleMatch?.[1]);
+    const matches =
+      md.match(
+        /https:\/\/i\.pinimg\.com\/(?:originals|1200x|736x|564x|474x|236x|200x150)\/[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp)/gi
+      ) || [];
+    const previewImages = cleanPreviewList(matches) || [];
+    if (!title && previewImages.length === 0) return null;
+    return { title: title || undefined, previewImages };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchPinterestPreview(
   rawUrl: string,
   options?: { bypassCache?: boolean }
@@ -199,67 +254,102 @@ export async function fetchPinterestPreview(
   const cache = loadGalleryCache();
   if (!options?.bypassCache && cache[cacheKey]) {
     const cached = cache[cacheKey];
-    if (cached.coverImageUrl || (cached.previewImages && cached.previewImages.length > 0)) {
+    const cleanCover =
+      isSafeHttpUrl(cached.coverImageUrl) && !isPinterestNoiseImage(cached.coverImageUrl)
+        ? cached.coverImageUrl
+        : '';
+    const cleanList = cleanPreviewList(cached.previewImages);
+    if (cleanCover || cleanList) {
       return {
         title: cached.title,
-        coverImageUrl: cached.coverImageUrl,
+        coverImageUrl: cleanCover || cleanList?.[0] || '',
         iconUrl: cached.iconUrl,
         resolvedUrl: cached.resolvedUrl,
-        previewImages: cleanPreviewList(cached.previewImages)
+        previewImages: cleanList
       };
     }
   }
 
-  const baseResult = await fetchGalleryPreview(normalizedUrl, options);
+  if (!options?.bypassCache) {
+    const existing = inFlightPinterestRequests.get(normalizedUrl);
+    if (existing) return existing;
+  }
 
-  // If OG metadata did not return a cover image (common on static hosts with pin.it shortlinks),
-  // request a desktop board screenshot via Microlink so the board aesthetic is still visible.
-  if (!baseResult.coverImageUrl && (!baseResult.previewImages || baseResult.previewImages.length === 0)) {
-    try {
-      const mlShotRes = await fetch(
-        `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}&screenshot=true&viewport.width=1280&viewport.height=900`,
-        { headers: { Accept: 'application/json' } }
-      );
-      if (mlShotRes.ok) {
-        const mlJson = (await mlShotRes.json()) as {
-          data?: {
-            title?: string;
-            url?: string;
-            image?: { url?: string };
-            screenshot?: { url?: string };
-            logo?: { url?: string };
-          };
+  const runFetch = (async (): Promise<GalleryPreviewResult> => {
+    const baseResult = await fetchGalleryPreview(normalizedUrl, options);
+
+    if (
+      !baseResult.coverImageUrl &&
+      (!baseResult.previewImages || baseResult.previewImages.length === 0)
+    ) {
+      // Static-host fallback 1: Jina Reader extracts board pin images from public boards/pins
+      const jinaPin = await fetchPinterestViaJinaReader(baseResult.resolvedUrl || normalizedUrl);
+      if (jinaPin && jinaPin.previewImages.length > 0) {
+        const enriched: GalleryPreviewResult = {
+          title: baseResult.title || jinaPin.title || '',
+          coverImageUrl: jinaPin.previewImages[0],
+          iconUrl: baseResult.iconUrl,
+          resolvedUrl: baseResult.resolvedUrl || normalizedUrl,
+          previewImages: jinaPin.previewImages
         };
-        const d = mlJson?.data;
-        const shotCover = isSafeHttpUrl(d?.image?.url)
-          ? d!.image!.url!
-          : isSafeHttpUrl(d?.screenshot?.url)
-            ? d!.screenshot!.url!
-            : '';
-        if (shotCover) {
-          const enriched: GalleryPreviewResult = {
-            title: baseResult.title || d?.title || '',
-            coverImageUrl: shotCover,
-            iconUrl: baseResult.iconUrl || (isSafeHttpUrl(d?.logo?.url) ? d!.logo!.url! : ''),
-            resolvedUrl: isSafeHttpUrl(d?.url) ? d!.url! : baseResult.resolvedUrl,
-            previewImages: [shotCover]
-          };
-          cache[cacheKey] = { ...enriched, cachedAt: Date.now() };
-          saveGalleryCache(cache);
-          return enriched;
-        }
+        cache[cacheKey] = { ...enriched, cachedAt: Date.now() };
+        saveGalleryCache(cache);
+        return enriched;
       }
-    } catch {
-      // Ignore fallback screenshot error
+
+      // Static-host fallback 2: Microlink rendered OG/image fallback (for pin.it shortlinks on GitHub Pages)
+      try {
+        const mlShotRes = await fetch(
+          `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}&prerender=true`,
+          { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }
+        );
+        if (mlShotRes.ok) {
+          const mlJson = (await mlShotRes.json()) as {
+            data?: {
+              title?: string;
+              url?: string;
+              image?: { url?: string };
+              logo?: { url?: string };
+            };
+          };
+          const d = mlJson?.data;
+          const rawCover = isSafeHttpUrl(d?.image?.url) ? d!.image!.url! : '';
+          const validCover = !isPinterestNoiseImage(rawCover) ? rawCover : '';
+          if (validCover) {
+            const enriched: GalleryPreviewResult = {
+              title: baseResult.title || cleanPinterestTitleClient(d?.title) || '',
+              coverImageUrl: validCover,
+              iconUrl: baseResult.iconUrl || (isSafeHttpUrl(d?.logo?.url) ? d!.logo!.url! : ''),
+              resolvedUrl: isSafeHttpUrl(d?.url) ? d!.url! : baseResult.resolvedUrl,
+              previewImages: [validCover]
+            };
+            cache[cacheKey] = { ...enriched, cachedAt: Date.now() };
+            saveGalleryCache(cache);
+            return enriched;
+          }
+        }
+      } catch {
+        // Ignore fallback error
+      }
     }
-  }
 
-  if (baseResult.coverImageUrl || (baseResult.previewImages && baseResult.previewImages.length > 0)) {
-    cache[cacheKey] = { ...baseResult, cachedAt: Date.now() };
-    saveGalleryCache(cache);
-  }
+    if (
+      (baseResult.coverImageUrl && !isPinterestNoiseImage(baseResult.coverImageUrl)) ||
+      (baseResult.previewImages && baseResult.previewImages.length > 0)
+    ) {
+      cache[cacheKey] = { ...baseResult, cachedAt: Date.now() };
+      saveGalleryCache(cache);
+    }
 
-  return baseResult;
+    return baseResult;
+  })();
+
+  inFlightPinterestRequests.set(normalizedUrl, runFetch);
+  try {
+    return await runFetch;
+  } finally {
+    inFlightPinterestRequests.delete(normalizedUrl);
+  }
 }
 
 export interface InstagramPreviewResult {
@@ -268,7 +358,6 @@ export interface InstagramPreviewResult {
   title: string;
   bio: string;
   avatarUrl: string;
-  previewImages: string[];
 }
 
 export function cleanInstagramHandle(raw?: string): string {
@@ -298,7 +387,7 @@ export function isInstagramStaticIcon(rawUrl?: string): boolean {
   return !rawUrl || /static\.cdninstagram\.com\/rsrc\.php/i.test(rawUrl);
 }
 
-export function isInstagramCdnUrl(rawUrl?: string): boolean {
+function isInstagramCdnUrl(rawUrl?: string): boolean {
   if (!rawUrl) return false;
   try {
     const host = new URL(rawUrl).hostname.toLowerCase();
@@ -441,8 +530,7 @@ export async function fetchInstagramPreview(
         profileUrl: cached.profileUrl,
         title: cached.title,
         bio: cached.bio,
-        avatarUrl: cleanAvatar,
-        previewImages: []
+        avatarUrl: cleanAvatar
       };
     }
   }
@@ -465,8 +553,7 @@ export async function fetchInstagramPreview(
         profileUrl,
         title: (data.title || `@${handle}`).trim(),
         bio: (data.bio || '').trim(),
-        avatarUrl: safeAvatar,
-        previewImages: []
+        avatarUrl: safeAvatar
       };
       if (result.avatarUrl || result.bio) {
         cache[cacheKey] = { ...result, cachedAt: Date.now() };
@@ -592,8 +679,7 @@ export async function fetchInstagramPreview(
     profileUrl,
     title: resolvedTitle || `@${handle}`,
     bio: resolvedBio,
-    avatarUrl: resolvedAvatar,
-    previewImages: []
+    avatarUrl: resolvedAvatar
   };
 
   if (finalResult.avatarUrl || finalResult.bio) {
