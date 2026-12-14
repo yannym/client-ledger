@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.6',
+    date: '2026-12-14',
+    title: 'Pic-Time Gallery Link Fix & Automated Inquiry Referral Detection',
+    changes: [
+      'Fixed Pic-Time gallery shortlink resolution (such as galleries.mishchukphoto.com/...) by cleaning resolved URLs to strip temporary login tokens and retain permanent gallery links.',
+      'Added an intelligent referral-detection algorithm that inspects inquiry notes for referrer names (excluding client and partner names) and provides one-click apply suggestions.',
+      'Enhanced client modal and detail panel UI to seamlessly surface and apply detected inquiry referrers.'
+    ]
+  },
+  {
     version: '1.8.5',
     date: '2026-12-02',
     title: 'iMessage-Style Pinterest Board Link Previews',

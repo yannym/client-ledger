@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import { X, MapPin, Plus, Image as ImageIcon, RefreshCw, Sparkles } from 'lucide-react';
 import { ClientCoordinates, ClientRecord, ClientStatus } from '../types';
@@ -6,6 +6,7 @@ import { SESSION_TYPE_OPTIONS } from '../data';
 import { MODEL_COUPLE_TAG } from '../utils/clientSearch';
 import { fetchGalleryPreview, isSafeHttpUrl, normalizeExternalUrl } from '../utils/galleryPreview';
 import { checkQuotaError, usePlaceAutocomplete } from '../hooks/usePlaceAutocomplete';
+import { detectReferralPerson } from '../utils/referralDetector';
 import {
   normalizeInstagram,
   normalizeUrl,
@@ -74,6 +75,10 @@ export default function ClientModal({
   const { suggestions, isLoading: isSearchingPlaces, resetSession } = usePlaceAutocomplete(
     showSuggestions ? location : ''
   );
+
+  const detectedReferrer = useMemo(() => {
+    return detectReferralPerson(notes, name, partnerName);
+  }, [notes, name, partnerName]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -492,6 +497,18 @@ export default function ClientModal({
                 placeholder="Instagram, TikTok, Google, Friend..."
                 className={inputClass}
               />
+              {detectedReferrer && referralSource.trim().toLowerCase() !== detectedReferrer.toLowerCase() && (
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] bg-[#EFF6FF] dark:bg-[#2563EB]/15 border border-[#BFDBFE] dark:border-[#2563EB]/40 rounded px-2.5 py-1 text-[#2563EB] dark:text-[#60A5FA]">
+                  <span>Suggested referral: <strong>{detectedReferrer}</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => setReferralSource(detectedReferrer)}
+                    className="font-semibold underline hover:text-[#1D4ED8] dark:hover:text-white cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

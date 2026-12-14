@@ -542,12 +542,28 @@ function extractSeoPreview(html: string, finalUrl: string) {
 
   const description = metaMap['og:description'] || metaMap['twitter:description'] || metaMap['description'] || '';
 
+  let resolvedUrl = finalUrl;
+  if (
+    resolvedUrl.includes('pic-time.com') ||
+    resolvedUrl.includes('mishchukphoto.com') ||
+    resolvedUrl.includes('galleries.')
+  ) {
+    try {
+      const p = new URL(resolvedUrl);
+      if (p.pathname.includes('/login') || p.search.includes('invitePToken')) {
+        p.pathname = p.pathname.replace(/\/login\/?$/, '');
+        p.search = '';
+        resolvedUrl = p.toString().replace(/\/+$/, '');
+      }
+    } catch {}
+  }
+
   return {
     title,
     description,
     coverImageUrl,
     iconUrl,
-    resolvedUrl: finalUrl,
+    resolvedUrl,
     previewImages
   };
 }

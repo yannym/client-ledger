@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.5)
+# Client Ledger (v1.8.6)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, and cross-device Google Drive catalog sync.
 
@@ -19,6 +19,11 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.6 — 2026-12-14 (Pic-Time Gallery Link Fix & Automated Inquiry Referral Detection)
+- Fixed Pic-Time gallery shortlink resolution (such as `galleries.mishchukphoto.com/...`) by cleaning resolved URLs to strip temporary login tokens and retain permanent gallery links.
+- Added an intelligent referral-detection algorithm that inspects inquiry notes for referrer names (excluding client and partner names) and provides one-click apply suggestions.
+- Enhanced client modal and detail panel UI to seamlessly surface and apply detected inquiry referrers.
 
 ### v1.8.5 — 2026-12-02 (iMessage-Style Pinterest Board Link Previews)
 - Upgraded Pinterest preview fetching to follow `pin.it` multi-hop shortlinks, invite-code boards, board sections, and profiles via OpenGraph, oEmbed, and multi-User-Agent retries.

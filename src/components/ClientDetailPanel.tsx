@@ -12,6 +12,7 @@ import {
   resolveInstagramImageSrc,
   resolvePinterestImageSrc
 } from '../utils/galleryPreview';
+import { detectReferralPerson } from '../utils/referralDetector';
 import { downloadClientShareCardJpeg } from '../utils/shareClientCard';
 import {
   MapPin,
@@ -200,6 +201,10 @@ export default function ClientDetailPanel({
     () => cleanInstagramHandle(client?.instagram),
     [client?.instagram]
   );
+
+  const detectedReferrer = useMemo(() => {
+    return detectReferralPerson(client?.notes, client?.name, client?.partnerName);
+  }, [client?.notes, client?.name, client?.partnerName]);
 
   // Automatically pull Pinterest board preview whenever a client has a Pinterest URL
   const clientId = client?.id || '';
@@ -1040,6 +1045,21 @@ export default function ClientDetailPanel({
               <div className="bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#E5E7EB] dark:border-[#2C2C35] rounded-md px-2.5 py-1.5 text-[#141416] dark:text-[#F4F4F5] truncate">
                 {client.referralSource || '—'}
               </div>
+              {detectedReferrer &&
+                (!client.referralSource ||
+                  !client.referralSource.toLowerCase().includes(detectedReferrer.toLowerCase())) &&
+                onUpdateClientFields && (
+                  <div className="mt-1 text-[10px] text-[#2563EB] dark:text-[#60A5FA] bg-[#EFF6FF] dark:bg-[#2563EB]/15 px-2 py-1 rounded flex items-center justify-between gap-1">
+                    <span>Referral: <strong>{detectedReferrer}</strong></span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateClientFields(client.id, { referralSource: detectedReferrer })}
+                      className="underline font-semibold cursor-pointer shrink-0"
+                    >
+                      Set
+                    </button>
+                  </div>
+                )}
             </div>
             <div>
               <div className="text-[11px] text-[#6B7280] dark:text-[#A1A1AA] mb-0.5">
