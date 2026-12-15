@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.7',
+    date: '2026-12-15',
+    title: 'Pic-Time Cover Auto-Pull & Possible Referral Inquiry Filter',
+    changes: [
+      'Fixed Pic-Time gallery cover resolution across shortlinks, trailing-slash links, and token redirects while preserving working share URLs and adding multi-stage image proxy fallbacks.',
+      'Added automatic background and detail-panel cover pulling whenever a client has a past shoot gallery URL without a cached cover image, plus an inline thumbnail preview.',
+      'Added a Possible Referral filter toggle with match counts in the Search & Filter dock and strengthened referral name detection to ignore non-name words, client/partner names, and locations.'
+    ]
+  },
+  {
     version: '1.8.6',
     date: '2026-12-14',
     title: 'Pic-Time Gallery Link Fix & Automated Inquiry Referral Detection',

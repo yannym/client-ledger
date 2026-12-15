@@ -12,7 +12,7 @@ import {
   isDateFilterActive,
   SEARCH_SCOPE_OPTIONS
 } from '../utils/clientSearch';
-import { Search, X, ChevronDown, ChevronUp, Calendar } from 'lucide-react';
+import { Search, X, ChevronDown, ChevronUp, Calendar, UserCheck } from 'lucide-react';
 
 interface SearchFilterDockProps {
   filteredCount: number;
@@ -32,6 +32,9 @@ interface SearchFilterDockProps {
   tagFilter?: string;
   onTagFilterChange?: (tag: string) => void;
   availableTags?: string[];
+  possibleReferralOnly?: boolean;
+  onPossibleReferralOnlyChange?: (value: boolean) => void;
+  possibleReferralCount?: number;
   sortField: SortField;
   onSortFieldChange: (sort: SortField) => void;
   filtersExpanded: boolean;
@@ -62,6 +65,9 @@ export default function SearchFilterDock({
   tagFilter = 'All',
   onTagFilterChange,
   availableTags = [],
+  possibleReferralOnly = false,
+  onPossibleReferralOnlyChange,
+  possibleReferralCount = 0,
   sortField,
   onSortFieldChange,
   filtersExpanded,
@@ -94,7 +100,8 @@ export default function SearchFilterDock({
     dateFilter.preset !== 'all' ||
     statusFilter !== 'All' ||
     sessionTypeFilter !== 'All' ||
-    tagFilter !== 'All';
+    tagFilter !== 'All' ||
+    possibleReferralOnly;
 
   const needsCustomDateInputs =
     dateFilter.preset === 'older_than' ||
@@ -144,6 +151,11 @@ export default function SearchFilterDock({
             {dateActive && dateLabel && (
               <span className="text-[#2563EB] dark:text-[#60A5FA] font-medium shrink-0">
                 · {dateLabel}
+              </span>
+            )}
+            {possibleReferralOnly && (
+              <span className="text-[#2563EB] dark:text-[#60A5FA] font-medium shrink-0">
+                · Possible Referral
               </span>
             )}
             {searchQuery && (
@@ -382,6 +394,35 @@ export default function SearchFilterDock({
                   title="Reset date filter"
                 >
                   Reset Date
+                </button>
+              )}
+
+              {onPossibleReferralOnlyChange && (
+                <button
+                  type="button"
+                  aria-pressed={possibleReferralOnly}
+                  onClick={() => onPossibleReferralOnlyChange(!possibleReferralOnly)}
+                  title="Filter inquiries where a possible referral name is mentioned"
+                  className={`sm:ml-auto rounded-md px-2.5 py-1.5 border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                    possibleReferralOnly
+                      ? 'border-[#2563EB] dark:border-[#60A5FA] bg-[#EFF6FF] dark:bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA]'
+                      : 'border-[#E2E8F0] dark:border-[#2C2C35] bg-[#F3F4F6] dark:bg-[#1E1E24] text-[#374151] dark:text-[#D4D4D8] hover:border-[#2563EB] dark:hover:border-[#60A5FA]'
+                  }`}
+                >
+                  <UserCheck
+                    size={12}
+                    className={
+                      possibleReferralOnly
+                        ? 'text-[#2563EB] dark:text-[#60A5FA]'
+                        : 'text-[#6B7280] dark:text-[#A1A1AA]'
+                    }
+                  />
+                  <span>Possible Referral</span>
+                  {possibleReferralCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] opacity-80">
+                      ({possibleReferralCount})
+                    </span>
+                  )}
                 </button>
               )}
             </div>

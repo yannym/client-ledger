@@ -25,6 +25,7 @@ import {
 } from './utils/googleDriveSync';
 import {
   cleanInstagramHandle,
+  fetchGalleryPreview,
   fetchInstagramPreview,
   fetchPinterestPreview,
   isPinterestNoiseImage,
@@ -150,6 +151,7 @@ export default function App() {
   const cancelBulkDeleteBtnRef = useRef<HTMLButtonElement | null>(null);
   const attemptedBgPinterestRef = useRef<Set<string>>(new Set());
   const attemptedBgIgRef = useRef<Set<string>>(new Set());
+  const attemptedBgGalleryRef = useRef<Set<string>>(new Set());
 
   // Persist clients to localStorage
   useEffect(() => {
@@ -265,6 +267,58 @@ export default function App() {
           // Leave marked as attempted for this session
         });
     }, 650);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [clients, selectedClientId]);
+
+  // Automatically pull Past Shoot gallery cover photos (e.g. Pic-Time) in the background when missing
+  useEffect(() => {
+    const candidates = clients
+      .map((c) => {
+        if (!c.pastShootUrl || isSafeHttpUrl(c.pastShootCoverUrl)) return null;
+        const normalized = normalizeExternalUrl(c.pastShootUrl);
+        if (!isSafeHttpUrl(normalized)) return null;
+        const key = `${c.id}:${normalized}`;
+        if (attemptedBgGalleryRef.current.has(key)) return null;
+        return { id: c.id, url: normalized, key };
+      })
+      .filter((item): item is { id: string; url: string; key: string } => Boolean(item));
+
+    if (candidates.length === 0) return;
+
+    const nextTarget =
+      candidates.find((item) => item.id === selectedClientId) || candidates[0];
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      attemptedBgGalleryRef.current.add(nextTarget.key);
+
+      void fetchGalleryPreview(nextTarget.url)
+        .then((preview) => {
+          if (cancelled || !preview.coverImageUrl) return;
+          setClients((prev) =>
+            prev.map((c) => {
+              if (c.id !== nextTarget.id) return c;
+              const currentNormalized = c.pastShootUrl ? normalizeExternalUrl(c.pastShootUrl) : '';
+              if (currentNormalized !== nextTarget.url) return c;
+              return {
+                ...c,
+                pastShootUrl: preview.resolvedUrl || c.pastShootUrl,
+                pastShootCoverUrl: preview.coverImageUrl,
+                pastShootIconUrl: preview.iconUrl || c.pastShootIconUrl,
+                pastShootTitle: preview.title || c.pastShootTitle
+              };
+            })
+          );
+        })
+        .catch(() => {
+          // Leave marked as attempted for this session
+        });
+    }, 550);
 
     return () => {
       cancelled = true;

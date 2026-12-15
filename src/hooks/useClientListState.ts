@@ -13,6 +13,7 @@ import {
   matchesDateFilter,
   sortClients
 } from '../utils/clientSearch';
+import { getClientPossibleReferral } from '../utils/referralDetector';
 
 interface UseClientListStateOptions {
   clients: ClientRecord[];
@@ -49,6 +50,7 @@ export function useClientListState({
   const [statusFilter, setStatusFilter] = useState<'All' | ClientStatus>('All');
   const [sessionTypeFilter, setSessionTypeFilter] = useState<string>('All');
   const [tagFilter, setTagFilter] = useState<string>('All');
+  const [possibleReferralOnly, setPossibleReferralOnly] = useState(false);
   const [sortField, setSortField] = useState<SortField>('dateInquiredDesc');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(initialMobileDetailOpen);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
@@ -120,11 +122,23 @@ export function useClientListState({
     [clients, dateFilter.field]
   );
 
+  const possibleReferralMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const client of clients) {
+      const detected = getClientPossibleReferral(client);
+      if (detected) map.set(client.id, detected);
+    }
+    return map;
+  }, [clients]);
+
+  const possibleReferralCount = possibleReferralMap.size;
+
   const filteredClients = useMemo(() => {
     const filtered = clients.filter((client) => {
       if (statusFilter !== 'All' && client.status !== statusFilter) return false;
       if (sessionTypeFilter !== 'All' && client.sessionType !== sessionTypeFilter) return false;
       if (tagFilter !== 'All' && !client.tags.includes(tagFilter)) return false;
+      if (possibleReferralOnly && !possibleReferralMap.has(client.id)) return false;
       if (!matchesDateFilter(client, dateFilter)) return false;
       return matchesClientQuery(client, searchQuery, searchScope);
     });
@@ -134,6 +148,8 @@ export function useClientListState({
     statusFilter,
     sessionTypeFilter,
     tagFilter,
+    possibleReferralOnly,
+    possibleReferralMap,
     dateFilter,
     searchQuery,
     searchScope,
@@ -332,6 +348,7 @@ export function useClientListState({
     setStatusFilter('All');
     setSessionTypeFilter('All');
     setTagFilter('All');
+    setPossibleReferralOnly(false);
   };
 
   return {
@@ -347,6 +364,10 @@ export function useClientListState({
     setSessionTypeFilter,
     tagFilter,
     setTagFilter,
+    possibleReferralOnly,
+    setPossibleReferralOnly,
+    possibleReferralCount,
+    possibleReferralMap,
     sortField,
     setSortField,
     mobileDetailOpen,

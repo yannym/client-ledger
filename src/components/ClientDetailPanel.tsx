@@ -12,6 +12,7 @@ import {
   resolveInstagramImageSrc,
   resolvePinterestImageSrc
 } from '../utils/galleryPreview';
+import GalleryCoverImg from './GalleryCoverImg';
 import { detectReferralPerson } from '../utils/referralDetector';
 import { downloadClientShareCardJpeg } from '../utils/shareClientCard';
 import {
@@ -43,6 +44,7 @@ interface ClientDetailPanelProps {
 
 const attemptedPinterestSessions = new Set<string>();
 const attemptedInstagramSessions = new Set<string>();
+const attemptedGallerySessions = new Set<string>();
 
 function InstagramImg({
   src,
@@ -203,8 +205,11 @@ export default function ClientDetailPanel({
   );
 
   const detectedReferrer = useMemo(() => {
-    return detectReferralPerson(client?.notes, client?.name, client?.partnerName);
-  }, [client?.notes, client?.name, client?.partnerName]);
+    return (
+      detectReferralPerson(client?.notes, client?.name, client?.partnerName, client?.location) ||
+      detectReferralPerson(client?.whatStoodOut, client?.name, client?.partnerName, client?.location)
+    );
+  }, [client?.notes, client?.whatStoodOut, client?.name, client?.partnerName, client?.location]);
 
   // Automatically pull Pinterest board preview whenever a client has a Pinterest URL
   const clientId = client?.id || '';
@@ -324,6 +329,52 @@ export default function ClientDetailPanel({
     clientIgHasAvatarOrBio,
     onUpdateClientFields
   ]);
+
+  // Automatically pull Past Shoot gallery cover whenever a client has a gallery URL without a cover
+  const clientPastShootUrl = client?.pastShootUrl || '';
+  const clientHasPastShootCover = Boolean(
+    client?.pastShootCoverUrl && isSafeHttpUrl(client.pastShootCoverUrl)
+  );
+
+  useEffect(() => {
+    if (!clientId || !clientPastShootUrl || clientHasPastShootCover || !onUpdateClientFields) {
+      return;
+    }
+    const normalized = normalizeExternalUrl(clientPastShootUrl);
+    if (!isSafeHttpUrl(normalized)) return;
+
+    const sessionKey = `${clientId}:${normalized}`;
+    if (attemptedGallerySessions.has(sessionKey)) return;
+    attemptedGallerySessions.add(sessionKey);
+
+    let cancelled = false;
+    setIsPullingCover(true);
+    setCoverErrorMsg('');
+
+    void fetchGalleryPreview(normalized)
+      .then((preview) => {
+        if (cancelled) return;
+        if (preview.coverImageUrl) {
+          setCoverLoadError(false);
+          onUpdateClientFields(clientId, {
+            pastShootUrl: preview.resolvedUrl || normalized,
+            pastShootCoverUrl: preview.coverImageUrl,
+            pastShootIconUrl: preview.iconUrl || undefined,
+            pastShootTitle: preview.title || undefined
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore auto-pull failure; user can retry manually
+      })
+      .finally(() => {
+        if (!cancelled) setIsPullingCover(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId, clientPastShootUrl, clientHasPastShootCover, onUpdateClientFields]);
 
   useEffect(() => {
     if (!pinterestLightboxOpen) return;
@@ -608,18 +659,17 @@ export default function ClientDetailPanel({
     >
       {/* Hero Banner Header: Uses Unique Past-Shoot Cover Photo When Available */}
       <div className="relative px-5 py-4 bg-gradient-to-r from-[#3D2417] via-[#5A3522] to-[#2B1A12] text-white shrink-0 overflow-hidden">
-        {hasCoverPhoto && (
+        {hasCoverPhoto && client.pastShootCoverUrl && (
           <>
-            <img
+            <GalleryCoverImg
               src={client.pastShootCoverUrl}
               alt={client.pastShootTitle ? `${client.name} gallery cover` : ''}
-              referrerPolicy="no-referrer"
-              onError={() => setCoverLoadError(true)}
+              onPermanentFail={() => setCoverLoadError(true)}
               className="absolute inset-0 w-full h-full object-cover object-center"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#140E0B]/88 via-[#1E140E]/70 to-[#110C0A]/82"
+              className="absolute inset-0 bg-gradient-to-r from-[#140E0B]/85 via-[#1E140E]/55 to-[#110C0A]/45"
             />
           </>
         )}
@@ -711,12 +761,11 @@ export default function ClientDetailPanel({
       <div className="px-5 py-2.5 border-b border-[#E2E8F0] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#191920] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-full bg-[#E5E7EB] dark:bg-[#27272A] border border-[#CBD5E1] dark:border-[#3F3F46] text-[#141416] dark:text-[#F4F4F5] text-[11px] font-semibold flex items-center justify-center shrink-0 overflow-hidden">
-            {hasCoverPhoto ? (
-              <img
+            {hasCoverPhoto && client.pastShootCoverUrl ? (
+              <GalleryCoverImg
                 src={client.pastShootCoverUrl}
                 alt={client.name}
-                referrerPolicy="no-referrer"
-                onError={() => setCoverLoadError(true)}
+                onPermanentFail={() => setCoverLoadError(true)}
                 className="w-full h-full object-cover"
               />
             ) : hasIgAvatar && client.instagramAvatarUrl ? (
@@ -1004,19 +1053,45 @@ export default function ClientDetailPanel({
                       void handlePullCover();
                     }
                   }}
-                  placeholder="https://...pic-time.com/..."
+                  placeholder="https://galleries.mishchukphoto.com/..."
                   className="flex-1 min-w-0 rounded-md bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#D1D5DB] dark:border-[#32323B] focus:border-[#2563EB] px-2.5 py-1.5 text-[11px] font-mono text-[#141416] dark:text-[#F4F4F5] placeholder-[#9CA3AF] focus:outline-none"
                 />
                 <button
                   type="button"
                   disabled={isPullingCover}
-                  onClick={() => void handlePullCover()}
+                  onClick={() => void handlePullCover(true)}
                   className="rounded-md px-2.5 py-1.5 bg-[#141416] dark:bg-white hover:bg-[#27272A] dark:hover:bg-[#E4E4E7] text-white dark:text-[#141416] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 shrink-0"
                 >
                   <RefreshCw size={11} className={isPullingCover ? 'animate-spin' : ''} />
                   {isPullingCover ? 'Pulling...' : 'Pull Cover'}
                 </button>
               </div>
+              {hasCoverPhoto && client.pastShootCoverUrl && (
+                <div className="flex items-center gap-2.5 pt-1">
+                  <GalleryCoverImg
+                    src={client.pastShootCoverUrl}
+                    alt={client.pastShootTitle || `${client.name} gallery cover`}
+                    onPermanentFail={() => setCoverLoadError(true)}
+                    className="w-16 h-10 rounded-md object-cover border border-[#CBD5E1] dark:border-[#32323B] shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium text-[#141416] dark:text-[#F4F4F5] truncate">
+                      {client.pastShootTitle || 'Gallery cover active'}
+                    </div>
+                    {safePastShootHref && (
+                      <a
+                        href={safePastShootHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] text-[#2563EB] dark:text-[#60A5FA] hover:underline inline-flex items-center gap-0.5"
+                      >
+                        Open Gallery
+                        <ExternalLink size={9} />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
               {coverErrorMsg && (
                 <div className="text-[11px] text-[#6B7280] dark:text-[#A1A1AA]">
                   {coverErrorMsg}

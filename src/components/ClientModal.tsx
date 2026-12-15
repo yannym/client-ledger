@@ -5,6 +5,7 @@ import { ClientCoordinates, ClientRecord, ClientStatus } from '../types';
 import { SESSION_TYPE_OPTIONS } from '../data';
 import { MODEL_COUPLE_TAG } from '../utils/clientSearch';
 import { fetchGalleryPreview, isSafeHttpUrl, normalizeExternalUrl } from '../utils/galleryPreview';
+import GalleryCoverImg from './GalleryCoverImg';
 import { checkQuotaError, usePlaceAutocomplete } from '../hooks/usePlaceAutocomplete';
 import { detectReferralPerson } from '../utils/referralDetector';
 import {
@@ -77,8 +78,11 @@ export default function ClientModal({
   );
 
   const detectedReferrer = useMemo(() => {
-    return detectReferralPerson(notes, name, partnerName);
-  }, [notes, name, partnerName]);
+    return (
+      detectReferralPerson(notes, name, partnerName, location) ||
+      detectReferralPerson(whatStoodOut, name, partnerName, location)
+    );
+  }, [notes, whatStoodOut, name, partnerName, location]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -538,10 +542,21 @@ export default function ClientModal({
                 type="url"
                 value={pastShootUrl}
                 onChange={(e) => {
-                  setPastShootUrl(e.target.value);
+                  const next = e.target.value;
+                  setPastShootUrl(next);
                   setCoverFeedback('');
+                  if (clientToEdit && next.trim() !== (clientToEdit.pastShootUrl || '')) {
+                    setPastShootCoverUrl('');
+                    setPastShootTitle('');
+                  }
                 }}
-                placeholder="https://yannymishchukphoto.pic-time.com/ZEsKcghUpTxm1"
+                onBlur={() => {
+                  const normalized = normalizeExternalUrl(pastShootUrl);
+                  if (normalized && !pastShootCoverUrl && !isPullingCover) {
+                    void handlePullPastShootPreview(normalized);
+                  }
+                }}
+                placeholder="https://galleries.mishchukphoto.com/..."
                 className={`flex-1 min-w-0 ${inputClass} font-mono text-xs`}
               />
               <button
@@ -558,11 +573,11 @@ export default function ClientModal({
             {(isSafeHttpUrl(pastShootCoverUrl) || isSafeHttpUrl(pastShootIconUrl) || coverFeedback) && (
               <div className="flex items-center gap-3 pt-1">
                 {isSafeHttpUrl(pastShootCoverUrl) ? (
-                  <img
+                  <GalleryCoverImg
                     src={pastShootCoverUrl}
                     alt="Gallery cover preview"
-                    referrerPolicy="no-referrer"
                     className="w-20 h-12 rounded-md object-cover border border-[#CBD5E1] dark:border-[#32323B] shrink-0"
+                    onPermanentFail={() => setPastShootCoverUrl('')}
                   />
                 ) : isSafeHttpUrl(pastShootIconUrl) ? (
                   <img

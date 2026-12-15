@@ -6,7 +6,7 @@ export interface GalleryPreviewResult {
   previewImages?: string[];
 }
 
-const GALLERY_CACHE_KEY = 'AtelierLedger_GalleryCache_v3';
+const GALLERY_CACHE_KEY = 'AtelierLedger_GalleryCache_v4';
 const GALLERY_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 interface CachedGalleryEntry extends GalleryPreviewResult {
@@ -23,6 +23,12 @@ export function isSafeHttpUrl(raw?: string): boolean {
   }
 }
 
+export function isPicTimeUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const low = rawUrl.toLowerCase();
+  return low.includes('pic-time.com') || low.includes('mishchukphoto.com') || low.includes('galleries.');
+}
+
 export function normalizeExternalUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -35,12 +41,23 @@ export function normalizeExternalUrl(raw: string): string {
   try {
     const parsed = new URL(candidate);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      if (isPicTimeUrl(parsed.toString()) && parsed.pathname.length > 1 && parsed.pathname.endsWith('/')) {
+        parsed.pathname = parsed.pathname.replace(/\/+$/, '');
+      }
       return parsed.toString();
     }
     return '';
   } catch {
     return '';
   }
+}
+
+export function resolveGalleryCoverSrc(rawUrl: string, stage: number): string {
+  if (!isSafeHttpUrl(rawUrl)) return '';
+  if (stage === 0) return rawUrl;
+  if (stage === 1) return `./api/image-proxy?url=${encodeURIComponent(rawUrl)}`;
+  if (stage === 2) return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=1400&output=jpg`;
+  return '';
 }
 
 function loadGalleryCache(): Record<string, CachedGalleryEntry> {
@@ -170,13 +187,18 @@ export async function fetchGalleryPreview(
     // Fall through to static-host fallback
   }
 
-  // 2. Fallback for static hosting (e.g. GitHub Pages): Microlink public OpenGraph API (iMessage-style OG pull)
-  try {
-    const mlRes = await fetch(
-      `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}`,
-      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(7000) }
-    );
-    if (mlRes.ok) {
+  // 2. Fallback for static hosting (e.g. GitHub Pages): Microlink public OpenGraph API
+  const microlinkEndpoints = [
+    `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}`,
+    `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}&prerender=true`
+  ];
+  for (const endpoint of microlinkEndpoints) {
+    try {
+      const mlRes = await fetch(endpoint, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (!mlRes.ok) continue;
       const mlJson = (await mlRes.json()) as {
         status?: string;
         data?: {
@@ -189,11 +211,19 @@ export async function fetchGalleryPreview(
       const d = mlJson?.data;
       const rawCover = isSafeHttpUrl(d?.image?.url) ? d!.image!.url! : '';
       const cover = !isPinterestNoiseImage(rawCover) ? rawCover : '';
+      if (!cover && endpoint.indexOf('prerender=true') === -1) {
+        continue;
+      }
+      const keepShortlink = isPicTimeUrl(normalizedUrl);
       const result: GalleryPreviewResult = {
         title: cleanPinterestTitleClient(d?.title) || d?.title || '',
         coverImageUrl: cover,
         iconUrl: isSafeHttpUrl(d?.logo?.url) ? d!.logo!.url! : fallbackFavicon,
-        resolvedUrl: isSafeHttpUrl(d?.url) ? d!.url! : normalizedUrl,
+        resolvedUrl: keepShortlink
+          ? normalizedUrl
+          : isSafeHttpUrl(d?.url)
+            ? d!.url!
+            : normalizedUrl,
         previewImages: cover ? [cover] : undefined
       };
       if (result.coverImageUrl) {
@@ -201,9 +231,9 @@ export async function fetchGalleryPreview(
         saveGalleryCache(cache);
       }
       return result;
+    } catch {
+      // Try next fallback
     }
-  } catch {
-    // Fall back to domain favicon only
   }
 
   return {

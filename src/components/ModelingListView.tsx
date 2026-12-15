@@ -9,6 +9,7 @@ import { downloadClientsCSV } from '../utils/honeybookParser';
 import { isSafeHttpUrl } from '../utils/galleryPreview';
 import { useClientListState } from '../hooks/useClientListState';
 import ClientDetailPanel from './ClientDetailPanel';
+import GalleryCoverImg from './GalleryCoverImg';
 import ResizeHandle from './ResizeHandle';
 import BulkActionsBar from './BulkActionsBar';
 import SearchFilterDock from './SearchFilterDock';
@@ -85,6 +86,9 @@ export default function ModelingListView({
     setSessionTypeFilter,
     tagFilter,
     setTagFilter,
+    possibleReferralOnly,
+    setPossibleReferralOnly,
+    possibleReferralCount,
     sortField,
     setSortField,
     mobileDetailOpen,
@@ -323,14 +327,10 @@ export default function ModelingListView({
                           className="w-4 h-4 rounded border-[#CBD5E1] dark:border-[#3F3F46] accent-[#2563EB] cursor-pointer"
                         />
                       </label>
-                      {hasCover && (
-                        <img
+                      {hasCover && client.pastShootCoverUrl && (
+                        <GalleryCoverImg
                           src={client.pastShootCoverUrl}
                           alt=""
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
                           className="w-11 h-11 rounded-md object-cover border border-[#CBD5E1] dark:border-[#32323B] shrink-0"
                         />
                       )}
@@ -463,14 +463,10 @@ export default function ModelingListView({
                           </td>
                           <td className="py-3 px-4 align-top">
                             <div className="flex items-center gap-2.5">
-                              {hasCover && (
-                                <img
+                              {hasCover && client.pastShootCoverUrl && (
+                                <GalleryCoverImg
                                   src={client.pastShootCoverUrl}
                                   alt=""
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
                                   className="w-9 h-9 rounded-md object-cover border border-[#CBD5E1] dark:border-[#32323B] shrink-0"
                                 />
                               )}
@@ -596,6 +592,9 @@ export default function ModelingListView({
         tagFilter={tagFilter}
         onTagFilterChange={setTagFilter}
         availableTags={availableTags}
+        possibleReferralOnly={possibleReferralOnly}
+        onPossibleReferralOnlyChange={setPossibleReferralOnly}
+        possibleReferralCount={possibleReferralCount}
         sortField={sortField}
         onSortFieldChange={setSortField}
         filtersExpanded={filtersExpanded}

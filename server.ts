@@ -475,7 +475,54 @@ async function fetchPinterestBoardApiPreview(boardUrl: string): Promise<{
   }
 }
 
-function extractSeoPreview(html: string, finalUrl: string) {
+function isPicTimeLikeUrl(rawUrl: string): boolean {
+  const low = rawUrl.toLowerCase();
+  return low.includes('pic-time.com') || low.includes('mishchukphoto.com') || low.includes('galleries.');
+}
+
+function extractFallbackCoverImage(html: string, finalUrl: string): string {
+  const linkImgMatch =
+    html.match(/<link[^>]+rel=["']?image_src["']?[^>]+href=["']([^"']+)["']/i) ||
+    html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']?image_src["']?/i);
+  if (linkImgMatch?.[1]) {
+    const resolved = toSafeHttpUrl(decodeHtmlEntities(linkImgMatch[1]), finalUrl);
+    if (resolved) return resolved;
+  }
+
+  const picTimeHomepageMatch = html.match(
+    /https?:\/\/[^\s"'<>]+?\/homepage\/(?:highres|mediumres|smallres)\/homepage\.(?:jpg|jpeg|png|webp)(?:\?[^\s"'<>]*)?/i
+  );
+  if (picTimeHomepageMatch?.[0]) {
+    const resolved = toSafeHttpUrl(decodeHtmlEntities(picTimeHomepageMatch[0]), finalUrl);
+    if (resolved) return resolved;
+  }
+
+  const jsonLdScripts = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
+  for (const scriptTag of jsonLdScripts) {
+    const jsonBody = scriptTag.replace(/<\/?script[^>]*>/gi, '').trim();
+    if (!jsonBody) continue;
+    try {
+      const parsed = JSON.parse(jsonBody) as Record<string, unknown>;
+      const img = parsed.image;
+      const candidate =
+        typeof img === 'string'
+          ? img
+          : Array.isArray(img) && typeof img[0] === 'string'
+            ? img[0]
+            : typeof img === 'object' && img !== null && typeof (img as { url?: unknown }).url === 'string'
+              ? ((img as { url: string }).url)
+              : '';
+      const resolved = toSafeHttpUrl(candidate, finalUrl);
+      if (resolved) return resolved;
+    } catch {
+      // Ignore malformed JSON-LD
+    }
+  }
+
+  return '';
+}
+
+function extractSeoPreview(html: string, finalUrl: string, startUrl?: string) {
   const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
   const metaMap: Record<string, string> = {};
 
@@ -521,7 +568,7 @@ function extractSeoPreview(html: string, finalUrl: string) {
     metaMap['image'] ||
     '';
 
-  let coverImageUrl = toSafeHttpUrl(rawCover, finalUrl);
+  let coverImageUrl = toSafeHttpUrl(rawCover, finalUrl) || extractFallbackCoverImage(html, finalUrl);
   if (isPinterest && coverImageUrl && isPinterestNoiseImage(coverImageUrl)) {
     coverImageUrl = '';
   }
@@ -543,19 +590,27 @@ function extractSeoPreview(html: string, finalUrl: string) {
   const description = metaMap['og:description'] || metaMap['twitter:description'] || metaMap['description'] || '';
 
   let resolvedUrl = finalUrl;
-  if (
-    resolvedUrl.includes('pic-time.com') ||
-    resolvedUrl.includes('mishchukphoto.com') ||
-    resolvedUrl.includes('galleries.')
-  ) {
+  if (isPicTimeLikeUrl(resolvedUrl) || (startUrl && isPicTimeLikeUrl(startUrl))) {
     try {
-      const p = new URL(resolvedUrl);
-      if (p.pathname.includes('/login') || p.search.includes('invitePToken')) {
-        p.pathname = p.pathname.replace(/\/login\/?$/, '');
-        p.search = '';
-        resolvedUrl = p.toString().replace(/\/+$/, '');
+      const pFinal = new URL(resolvedUrl);
+      const pStart = startUrl ? new URL(startUrl) : null;
+      const startWasShortlink =
+        pStart &&
+        !pStart.pathname.includes('/login') &&
+        !pStart.pathname.startsWith('/client/');
+      if (startWasShortlink) {
+        // Keep the permanent shareable invite shortlink (e.g. galleries.mishchukphoto.com/M51sk5m6FW4k0)
+        resolvedUrl = startUrl!;
+      } else if (pFinal.pathname.includes('/login')) {
+        // If user pasted a /login URL, preserve invitePToken2 if present and drop /login & redirect_back
+        pFinal.pathname = pFinal.pathname.replace(/\/login\/?$/, '');
+        const token = pFinal.searchParams.get('invitePToken2');
+        pFinal.search = token ? `?invitePToken2=${encodeURIComponent(token)}` : '';
+        resolvedUrl = pFinal.toString().replace(/\/+$/, '');
       }
-    } catch {}
+    } catch {
+      // Keep finalUrl on parse failure
+    }
   }
 
   return {
@@ -682,24 +737,48 @@ async function fetchExternalHtmlWithUa(
   throw new Error('Too many redirects while fetching gallery URL.');
 }
 
-async function fetchExternalHtml(startUrl: string): Promise<{ html: string; finalUrl: string }> {
-  let lastResult: { html: string; finalUrl: string } | null = null;
-  let lastError: unknown = null;
+function getGalleryUrlCandidates(startUrl: string): string[] {
+  const candidates = [startUrl];
+  try {
+    const parsed = new URL(startUrl);
+    if (isPicTimeLikeUrl(startUrl)) {
+      if (parsed.pathname.length > 1 && parsed.pathname.endsWith('/')) {
+        const noSlash = new URL(startUrl);
+        noSlash.pathname = noSlash.pathname.replace(/\/+$/, '');
+        candidates.push(noSlash.toString());
+      }
+      if (/\/(?:gallery|photos|store|prints)\/?$/i.test(parsed.pathname)) {
+        const parent = new URL(startUrl);
+        parent.pathname = parent.pathname.replace(/\/(?:gallery|photos|store|prints)\/?$/i, '') || '/';
+        candidates.push(parent.toString());
+      }
+    }
+  } catch {
+    // Keep original candidate
+  }
+  return Array.from(new Set(candidates));
+}
 
-  for (const ua of LINK_PREVIEW_USER_AGENTS) {
-    try {
-      const result = await fetchExternalHtmlWithUa(startUrl, ua);
-      lastResult = result;
-      const parsedFinal = new URL(result.finalUrl);
-      if (!isPinterestHost(parsedFinal.hostname)) {
-        return result;
+async function fetchExternalHtml(
+  startUrl: string
+): Promise<{ html: string; finalUrl: string; sourceUrl: string }> {
+  let lastResult: { html: string; finalUrl: string; sourceUrl: string } | null = null;
+  let lastError: unknown = null;
+  const urlCandidates = getGalleryUrlCandidates(startUrl);
+
+  for (const candidateUrl of urlCandidates) {
+    for (const ua of LINK_PREVIEW_USER_AGENTS) {
+      try {
+        const result = await fetchExternalHtmlWithUa(candidateUrl, ua);
+        const enriched = { ...result, sourceUrl: candidateUrl };
+        lastResult = enriched;
+        const seo = extractSeoPreview(result.html, result.finalUrl, candidateUrl);
+        if (seo.coverImageUrl || seo.previewImages.length > 0) {
+          return enriched;
+        }
+      } catch (err) {
+        lastError = err;
       }
-      const seo = extractSeoPreview(result.html, result.finalUrl);
-      if (seo.coverImageUrl || seo.previewImages.length > 0) {
-        return result;
-      }
-    } catch (err) {
-      lastError = err;
     }
   }
 
@@ -981,8 +1060,8 @@ async function startServer() {
     }
 
     try {
-      const { html, finalUrl } = await fetchExternalHtml(rawUrl);
-      const preview = extractSeoPreview(html, finalUrl);
+      const { html, finalUrl, sourceUrl } = await fetchExternalHtml(rawUrl);
+      const preview = extractSeoPreview(html, finalUrl, sourceUrl);
       const parsedFinal = new URL(finalUrl);
 
       if (isPinterestHost(parsedFinal.hostname)) {

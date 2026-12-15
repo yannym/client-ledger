@@ -5,6 +5,7 @@ import { downloadClientsCSV } from '../utils/honeybookParser';
 import { isSafeHttpUrl } from '../utils/galleryPreview';
 import { useClientListState } from '../hooks/useClientListState';
 import ClientDetailPanel from './ClientDetailPanel';
+import GalleryCoverImg from './GalleryCoverImg';
 import ResizeHandle from './ResizeHandle';
 import BulkActionsBar from './BulkActionsBar';
 import SearchFilterDock from './SearchFilterDock';
@@ -71,6 +72,10 @@ export default function ClientDirectory({
     setSessionTypeFilter,
     tagFilter,
     setTagFilter,
+    possibleReferralOnly,
+    setPossibleReferralOnly,
+    possibleReferralCount,
+    possibleReferralMap,
     sortField,
     setSortField,
     mobileDetailOpen,
@@ -318,14 +323,10 @@ export default function ClientDirectory({
                           className="w-4 h-4 rounded border-[#CBD5E1] dark:border-[#3F3F46] accent-[#2563EB] cursor-pointer"
                         />
                       </label>
-                      {hasCover && (
-                        <img
+                      {hasCover && client.pastShootCoverUrl && (
+                        <GalleryCoverImg
                           src={client.pastShootCoverUrl}
                           alt=""
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
                           className="w-11 h-11 rounded-md object-cover border border-[#CBD5E1] dark:border-[#32323B] shrink-0"
                         />
                       )}
@@ -352,6 +353,11 @@ export default function ClientDirectory({
                             </>
                           )}
                         </div>
+                        {possibleReferralMap.get(client.id) && (
+                          <div className="text-[11px] font-medium text-[#2563EB] dark:text-[#60A5FA] mt-1 truncate">
+                            Possible referral: {possibleReferralMap.get(client.id)}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -481,14 +487,10 @@ export default function ClientDirectory({
                           </td>
                           <td className="py-3 px-4 align-top">
                             <div className="flex items-center gap-2.5">
-                              {isSafeHttpUrl(client.pastShootCoverUrl) && (
-                                <img
+                              {isSafeHttpUrl(client.pastShootCoverUrl) && client.pastShootCoverUrl && (
+                                <GalleryCoverImg
                                   src={client.pastShootCoverUrl}
                                   alt=""
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
                                   className="w-9 h-9 rounded-md object-cover border border-[#CBD5E1] dark:border-[#32323B] shrink-0"
                                 />
                               )}
@@ -517,6 +519,11 @@ export default function ClientDirectory({
                                     </span>
                                   )}
                                 </div>
+                                {possibleReferralMap.get(client.id) && (
+                                  <div className="text-[11px] font-medium text-[#2563EB] dark:text-[#60A5FA] mt-0.5 truncate">
+                                    Possible referral: {possibleReferralMap.get(client.id)}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -624,6 +631,9 @@ export default function ClientDirectory({
         tagFilter={tagFilter}
         onTagFilterChange={setTagFilter}
         availableTags={availableTags}
+        possibleReferralOnly={possibleReferralOnly}
+        onPossibleReferralOnlyChange={setPossibleReferralOnly}
+        possibleReferralCount={possibleReferralCount}
         sortField={sortField}
         onSortFieldChange={setSortField}
         filtersExpanded={filtersExpanded}

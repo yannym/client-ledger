@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.6)
+# Client Ledger (v1.8.7)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, and cross-device Google Drive catalog sync.
 
@@ -19,6 +19,11 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.7 — 2026-12-15 (Pic-Time Cover Auto-Pull & Possible Referral Inquiry Filter)
+- Fixed Pic-Time gallery cover resolution across shortlinks, trailing-slash URLs, and login-redirected links while preserving working share URLs and adding proxy image fallbacks.
+- Added automatic cover pulling when a client has a Past Shoot gallery URL without a cover image, plus an inline cover thumbnail inside Client Details.
+- Added a **Possible Referral** filter toggle in the Search & Filter dock to display only inquiries mentioning a potential referrer name, with stricter name detection that excludes client, partner, and location names.
 
 ### v1.8.6 — 2026-12-14 (Pic-Time Gallery Link Fix & Automated Inquiry Referral Detection)
 - Fixed Pic-Time gallery shortlink resolution (such as `galleries.mishchukphoto.com/...`) by cleaning resolved URLs to strip temporary login tokens and retain permanent gallery links.
