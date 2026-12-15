@@ -51,7 +51,7 @@ export default function VersionHistoryModal({
                 >
                   Version History
                 </h2>
-                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-[#EFF6FF] dark:bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA] border border-[#BFDBFE] dark:border-[#2563EB]/40">
+                <span className="font-mono tabular-nums text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA]">
                   v{APP_VERSION}
                 </span>
               </div>
@@ -84,20 +84,20 @@ export default function VersionHistoryModal({
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-[#141416] dark:text-white">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-mono tabular-nums text-xs font-bold text-[#141416] dark:text-white">
                       v{entry.version}
                     </span>
-                    {isLatest && (
-                      <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#2563EB] text-white">
-                        Current
-                      </span>
-                    )}
                     <h3 className="font-display text-sm font-semibold text-[#141416] dark:text-white">
                       {entry.title}
                     </h3>
+                    {isLatest && (
+                      <span className="text-[11px] font-medium text-[#2563EB] dark:text-[#60A5FA]">
+                        · Current release
+                      </span>
+                    )}
                   </div>
-                  <span className="font-mono text-[11px] text-[#6B7280] dark:text-[#A1A1AA]">
+                  <span className="font-mono tabular-nums text-[11px] text-[#6B7280] dark:text-[#A1A1AA]">
                     {formatDisplayDate(entry.date)}
                   </span>
                 </div>

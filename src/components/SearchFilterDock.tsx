@@ -182,7 +182,7 @@ export default function SearchFilterDock({
                   onExpandFilters();
                   window.setTimeout(() => searchInputRef.current?.focus(), 0);
                 }}
-                className="rounded-md px-2.5 py-1 bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#D1D5DB] dark:border-[#32323B] text-xs font-medium text-[#141416] dark:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="rounded-md px-2.5 py-1 bg-[#F3F4F6] dark:bg-[#1E1E24] hover:bg-[#E5E7EB]/80 dark:hover:bg-[#27272A] border border-[#D1D5DB] dark:border-[#32323B] text-xs font-medium text-[#141416] dark:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Search size={12} />
                 Search &amp; Filter
@@ -245,12 +245,12 @@ export default function SearchFilterDock({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 sm:flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 <select
                   aria-label="Filter by session type"
                   value={sessionTypeFilter}
                   onChange={(e) => onSessionTypeFilterChange(e.target.value)}
-                  className={controlClass}
+                  className={`${controlClass} flex-1 sm:flex-initial min-w-[96px]`}
                 >
                   <option value="All">All Types</option>
                   {availableSessionTypes.map((type) => (
@@ -265,7 +265,7 @@ export default function SearchFilterDock({
                     aria-label="Filter by tag"
                     value={tagFilter}
                     onChange={(e) => onTagFilterChange(e.target.value)}
-                    className={controlClass}
+                    className={`${controlClass} flex-1 sm:flex-initial min-w-[96px]`}
                   >
                     <option value="All">All Tags</option>
                     {availableTags.map((tag) => (
@@ -280,7 +280,7 @@ export default function SearchFilterDock({
                   aria-label="Sort clients"
                   value={sortField}
                   onChange={(e) => onSortFieldChange(e.target.value as SortField)}
-                  className={controlClass}
+                  className={`${controlClass} flex-1 sm:flex-initial min-w-[96px]`}
                 >
                   <option value="dateInquiredDesc">Newest</option>
                   <option value="dateInquiredAsc">Oldest</option>

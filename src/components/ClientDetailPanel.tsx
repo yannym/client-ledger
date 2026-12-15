@@ -655,7 +655,7 @@ export default function ClientDetailPanel({
     <section
       aria-label="Selected client details"
       style={heightPx ? ({ '--detail-h': `${heightPx}px` } as React.CSSProperties) : undefined}
-      className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_22px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.55)] flex flex-col overflow-hidden lg:h-[var(--detail-h)]"
+      className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_22px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.55)] flex flex-col overflow-hidden lg:h-[calc(var(--detail-h)*var(--ui-scale,1))]"
     >
       {/* Hero Banner Header: Uses Unique Past-Shoot Cover Photo When Available */}
       <div className="relative px-5 py-4 bg-gradient-to-r from-[#3D2417] via-[#5A3522] to-[#2B1A12] text-white shrink-0 overflow-hidden">
@@ -721,7 +721,7 @@ export default function ClientDetailPanel({
               disabled={isExportingCard}
               onClick={() => void handleShareCard()}
               title="Download a clean JPEG summary card with client details & previews"
-              className="px-3 py-1.5 rounded-md bg-black/30 hover:bg-black/45 border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap backdrop-blur-xs disabled:opacity-60"
+              className="px-3 py-1.5 rounded-md bg-black/30 hover:bg-black/45 border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap backdrop-blur-xs disabled:opacity-60 focus-visible:outline-white"
             >
               <ImageDown size={13} className={isExportingCard ? 'animate-pulse' : ''} />
               {isExportingCard ? 'Creating JPG...' : 'Share Card'}
@@ -730,7 +730,7 @@ export default function ClientDetailPanel({
               <button
                 type="button"
                 onClick={() => onViewOnMap(client)}
-                className="px-3 py-1.5 rounded-md bg-black/30 hover:bg-black/45 border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap backdrop-blur-xs"
+                className="px-3 py-1.5 rounded-md bg-black/30 hover:bg-black/45 border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap backdrop-blur-xs focus-visible:outline-white"
               >
                 <MapPin size={13} />
                 Locate
@@ -739,7 +739,7 @@ export default function ClientDetailPanel({
             <button
               type="button"
               onClick={() => onEdit(client)}
-              className="px-3.5 py-1.5 rounded-md bg-white text-[#141416] hover:bg-[#F3F4F6] text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+              className="px-3.5 py-1.5 rounded-md bg-white text-[#141416] hover:bg-[#F3F4F6] text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs focus-visible:outline-white"
             >
               <Edit3 size={13} />
               Edit
@@ -748,7 +748,7 @@ export default function ClientDetailPanel({
               type="button"
               onClick={() => onDelete(client.id)}
               aria-label={`Delete ${client.name}`}
-              className="px-3 py-1.5 rounded-md bg-black/30 hover:bg-[#DC2626] border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap backdrop-blur-xs"
+              className="px-3 py-1.5 rounded-md bg-black/30 hover:bg-[#DC2626] border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap backdrop-blur-xs focus-visible:outline-white"
             >
               <Trash2 size={13} />
               Delete
@@ -1124,12 +1124,12 @@ export default function ClientDetailPanel({
                 (!client.referralSource ||
                   !client.referralSource.toLowerCase().includes(detectedReferrer.toLowerCase())) &&
                 onUpdateClientFields && (
-                  <div className="mt-1 text-[10px] text-[#2563EB] dark:text-[#60A5FA] bg-[#EFF6FF] dark:bg-[#2563EB]/15 px-2 py-1 rounded flex items-center justify-between gap-1">
-                    <span>Referral: <strong>{detectedReferrer}</strong></span>
+                  <div className="mt-1.5 text-[11px] text-[#2563EB] dark:text-[#60A5FA] bg-[#EFF6FF] dark:bg-[#2563EB]/15 border border-[#BFDBFE] dark:border-[#2563EB]/40 px-2.5 py-1 rounded-md flex items-center justify-between gap-2">
+                    <span className="truncate">Referral: <strong>{detectedReferrer}</strong></span>
                     <button
                       type="button"
                       onClick={() => onUpdateClientFields(client.id, { referralSource: detectedReferrer })}
-                      className="underline font-semibold cursor-pointer shrink-0"
+                      className="underline font-semibold cursor-pointer shrink-0 hover:text-[#1D4ED8] dark:hover:text-white"
                     >
                       Set
                     </button>
@@ -1439,7 +1439,7 @@ export default function ClientDetailPanel({
             <div
               tabIndex={0}
               aria-label="Scrollable client inquiry notes"
-              className="max-h-52 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto pr-2 text-xs md:text-[13px] text-[#1F2937] dark:text-[#E4E4E7] leading-relaxed whitespace-pre-wrap border-t border-[#E2E8F0] dark:border-[#2C2C35] pt-2.5"
+              className="max-h-52 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto pr-2 text-xs md:text-[13px] text-[#1F2937] dark:text-[#E4E4E7] leading-relaxed whitespace-pre-wrap border-t border-[#E2E8F0] dark:border-[#2C2C35] pt-2.5 rounded-b-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2563EB] dark:focus-visible:outline-[#60A5FA]"
             >
               {client.notes || (
                 <span className="text-[#9CA3AF] dark:text-[#71717A] italic">

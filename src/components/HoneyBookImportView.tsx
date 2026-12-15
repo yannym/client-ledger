@@ -339,7 +339,7 @@ export default function HoneyBookImportView({
       <div className="flex flex-col lg:flex-row gap-5 lg:gap-0 items-stretch">
         <div
           style={{ '--left-pane-w': `${leftPaneWidth}px` } as React.CSSProperties}
-          className="w-full lg:w-[var(--left-pane-w)] shrink-0 space-y-4 rounded-lg lg:rounded-r-none border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] p-5"
+          className="w-full lg:w-[calc(var(--left-pane-w)*var(--ui-scale,1))] shrink-0 space-y-4 rounded-lg lg:rounded-r-none border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] p-5"
         >
           <div role="tablist" aria-label="Import format" className="flex items-center gap-1 bg-[#F3F4F6] dark:bg-[#1E1E24] p-1 rounded-md">
             {PARSER_MODES.map((m, idx) => (
@@ -369,7 +369,7 @@ export default function HoneyBookImportView({
           </div>
 
           {/* File drop / upload button */}
-          <label className="block rounded-md border border-dashed border-[#D1D5DB] dark:border-[#3F3F46] hover:border-[#2563EB] dark:hover:border-[#60A5FA] bg-[#FAFAFB] dark:bg-[#18181D] p-4 text-center cursor-pointer transition-colors">
+          <label className="block rounded-md border border-dashed border-[#D1D5DB] dark:border-[#3F3F46] hover:border-[#2563EB] dark:hover:border-[#60A5FA] focus-within:border-[#2563EB] dark:focus-within:border-[#60A5FA] bg-[#FAFAFB] dark:bg-[#18181D] p-4 text-center cursor-pointer transition-colors">
             <input
               type="file"
               accept=".xlsx,.xls,.xlsm,.ods,.csv,.tsv,.txt,.json"
@@ -556,7 +556,7 @@ export default function HoneyBookImportView({
                   to preview and import your client rows.
                 </div>
               ) : (
-                <div style={{ maxHeight: `${previewHeight}px` }} className="overflow-x-auto overflow-y-auto">
+                <div style={{ maxHeight: `calc(${previewHeight}px * var(--ui-scale, 1))` }} className="overflow-x-auto overflow-y-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="sticky top-0 z-10">
                       <tr className="border-b border-[#E5E7EB] dark:border-[#26262B] bg-[#FAFAFB] dark:bg-[#18181D] text-[#6B7280] dark:text-[#A1A1AA]">
@@ -591,7 +591,7 @@ export default function HoneyBookImportView({
                               previewRowRefs.current[prev]?.focus();
                             }
                           }}
-                          className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A1A20] cursor-pointer"
+                          className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A1A20] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2563EB] dark:focus-visible:outline-[#60A5FA]"
                         >
                           <td className="py-3 px-3 align-top text-[#2563EB] dark:text-[#60A5FA]">
                             {draft.selected ? (

@@ -258,7 +258,7 @@ export default function ClientDirectory({
       ) : (
         <>
           {/* Mobile List-First Cards (< md): Tap any card to open full Detail Sheet */}
-          <div className="md:hidden space-y-2.5 pb-2">
+          <div className="md:hidden space-y-2.5 pb-6">
             {filteredClients.length > 1 && (
               <div className="flex items-center justify-between px-1 text-xs text-[#6B7280] dark:text-[#A1A1AA]">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -395,7 +395,7 @@ export default function ClientDirectory({
           <div className="hidden md:block pb-2">
             <div
               style={{ '--table-h': `${tableHeight}px` } as React.CSSProperties}
-              className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col lg:h-[var(--table-h)]"
+              className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col lg:h-[calc(var(--table-h)*var(--ui-scale,1))]"
             >
               <div className="overflow-auto flex-1">
                 <table className="w-full text-left border-collapse">
@@ -459,7 +459,7 @@ export default function ClientDirectory({
                               onDeleteClient(client.id);
                             }
                           }}
-                          className={`cursor-pointer transition-colors group ${
+                          className={`cursor-pointer transition-colors group focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2563EB] dark:focus-visible:outline-[#60A5FA] ${
                             isChecked
                               ? 'bg-[#DBEAFE]/70 dark:bg-[#1E2942]'
                               : isSelected

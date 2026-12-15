@@ -20,6 +20,12 @@
           } else {
             document.documentElement.style.colorScheme = 'light';
           }
+          var rawScale = Number(localStorage.getItem('AtelierLedger_UiScale_v1'));
+          if (!isNaN(rawScale) && rawScale >= 80 && rawScale <= 125) {
+            var snapped = Math.round(rawScale / 5) * 5;
+            document.documentElement.style.fontSize = snapped + '%';
+            document.documentElement.style.setProperty('--ui-scale', String(snapped / 100));
+          }
         } catch (e) {}
       })();
     </script>

@@ -625,14 +625,14 @@ export default function ClientMapView({
 
       <div
         style={{ '--map-h': `${mapHeight}px` } as React.CSSProperties}
-        className="flex flex-col lg:flex-row rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_22px_rgba(15,23,42,0.09)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.55)] overflow-hidden lg:h-[var(--map-h)]"
+        className="flex flex-col lg:flex-row rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_22px_rgba(15,23,42,0.09)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.55)] overflow-hidden lg:h-[calc(var(--map-h)*var(--ui-scale,1))]"
       >
         {/* Client Atlas Rail (Hidden on mobile when Map tab active, Resizable Width on Desktop) */}
         <aside
           style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}
           className={`${
             mobilePane === 'list' ? 'flex h-[520px]' : 'hidden'
-          } lg:flex w-full lg:w-[var(--sidebar-w)] shrink-0 border-b lg:border-b-0 border-[#CBD5E1] dark:border-[#32323B] flex-col lg:h-full`}
+          } lg:flex w-full lg:w-[calc(var(--sidebar-w)*var(--ui-scale,1))] shrink-0 border-b lg:border-b-0 border-[#CBD5E1] dark:border-[#32323B] flex-col lg:h-full`}
         >
           <div className="p-4 border-b border-[#CBD5E1] dark:border-[#32323B] space-y-3 bg-[#FAFAFB] dark:bg-[#191920]">
             <div className="flex items-center justify-between gap-2">
@@ -690,21 +690,23 @@ export default function ClientMapView({
               </button>
             </div>
 
-            {unmappedClients.length > 0 && (
+            {(unmappedClients.length > 0 || geocodeProgress) && (
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB] dark:border-[#26262B] text-[11px]">
                 <span className="text-[#6B7280] dark:text-[#A1A1AA]">
                   {geocodeProgress ||
                     `${uniqueUnmappedLocationCount} unique location${uniqueUnmappedLocationCount === 1 ? '' : 's'} (${unmappedClients.length} clients)`}
                 </span>
-                <button
-                  type="button"
-                  disabled={isGeocoding || !placesLib}
-                  onClick={() => void geocodeMissingClients(unmappedClients)}
-                  className="text-[#2563EB] dark:text-[#60A5FA] font-medium hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
-                >
-                  <RefreshCw size={11} className={isGeocoding ? 'animate-spin' : ''} />
-                  {isGeocoding ? 'Pinning...' : 'Pin Locations'}
-                </button>
+                {unmappedClients.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isGeocoding || !placesLib}
+                    onClick={() => void geocodeMissingClients(unmappedClients)}
+                    className="text-[#2563EB] dark:text-[#60A5FA] font-medium hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw size={11} className={isGeocoding ? 'animate-spin' : ''} />
+                    {isGeocoding ? 'Pinning...' : 'Pin Locations'}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -749,7 +751,7 @@ export default function ClientMapView({
                           onDeleteClient(client.id);
                         }
                       }}
-                      className="flex-1 min-w-0 text-left p-3.5 cursor-pointer"
+                      className="flex-1 min-w-0 text-left p-3.5 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2563EB] dark:focus-visible:outline-[#60A5FA]"
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="font-display text-sm font-semibold text-[#141416] dark:text-white truncate">
@@ -914,7 +916,7 @@ export default function ClientMapView({
                 <div
                   onDoubleClick={() => onOpenClientInDirectory(activeClient.id)}
                   title="Double-click to open in Directory"
-                  className="p-3.5 bg-white dark:bg-[#16161A] text-[#141416] dark:text-[#F4F4F5] space-y-2.5 min-w-[230px] cursor-pointer"
+                  className="p-3.5 bg-white dark:bg-[#16161A] text-[#141416] dark:text-[#F4F4F5] space-y-2.5 min-w-[230px] max-w-[280px] cursor-pointer"
                 >
                   {activePinGroup && activePinGroup.clients.length > 1 && (
                     <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26262B] pb-2 text-[11px] font-mono text-[#2563EB] dark:text-[#60A5FA]">

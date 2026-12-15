@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.8',
+    date: '2026-12-15',
+    title: 'Universal Interface Scale Slider & UI Polish',
+    changes: [
+      'Added a universal Interface Scale control in the top bar (80%–125% in 5% steps, quick presets, and one-click reset) persisted across sessions and applied before first paint with zero layout flicker.',
+      'Scaled typography, panels, tables, icons, and resizable split containers proportionally without distorting interactive Google Maps coordinates or mobile layouts.',
+      'Polished header button alignment, keyboard row/notes focus rings, toast notifications, delete confirmation backdrops, map pinning status feedback, and version metadata styling.'
+    ]
+  },
+  {
     version: '1.8.7',
     date: '2026-12-15',
     title: 'Pic-Time Cover Auto-Pull & Possible Referral Inquiry Filter',

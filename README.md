@@ -1,6 +1,6 @@
-# Client Ledger (v1.8.7)
+# Client Ledger (v1.8.8)
 
-Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, and cross-device Google Drive catalog sync.
+Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, universal interface scaling, and cross-device Google Drive catalog sync.
 
 ## Hosting on GitHub Pages
 
@@ -19,6 +19,11 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.8 — 2026-12-15 (Universal Interface Scale Slider & UI Polish)
+- Added a universal **Interface Scale** slider in the top utility bar (`80%`–`125%`, step/preset controls, and one-click reset) persisted in `localStorage` and applied pre-paint to prevent flicker.
+- Scaled typography, buttons, tables, icons, and resizable panel dimensions harmoniously across Directory, Modeling List, Client Map, and HoneyBook Import.
+- Polished header button height alignment, keyboard focus outlines across tables and notes, delete modal backdrops, map geocoding completion feedback, and toast notifications.
 
 ### v1.8.7 — 2026-12-15 (Pic-Time Cover Auto-Pull & Possible Referral Inquiry Filter)
 - Fixed Pic-Time gallery cover resolution across shortlinks, trailing-slash URLs, and login-redirected links while preserving working share URLs and adding proxy image fallbacks.

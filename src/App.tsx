@@ -11,7 +11,13 @@ import HoneyBookImportView from './components/HoneyBookImportView';
 import ClientModal from './components/ClientModal';
 import DriveSyncModal from './components/DriveSyncModal';
 import VersionHistoryModal from './components/VersionHistoryModal';
+import ScaleControlPopover from './components/ScaleControlPopover';
 import { APP_VERSION } from './changelog';
+import {
+  applyUiScaleToDocument,
+  clampUiScale,
+  loadSavedUiScale
+} from './utils/uiScale';
 import {
   downloadDriveCatalog,
   DriveCatalogFileMeta,
@@ -32,7 +38,7 @@ import {
   isSafeHttpUrl,
   normalizeExternalUrl
 } from './utils/galleryPreview';
-import { Plus, Sun, Moon, Cloud, Info } from 'lucide-react';
+import { Plus, Sun, Moon, Cloud, Info, CheckCircle2 } from 'lucide-react';
 
 const STORAGE_KEY = 'AtelierLedger_Clients_v1';
 const THEME_KEY = 'AtelierLedger_Theme_v1';
@@ -89,6 +95,16 @@ export default function App() {
   const handleToggleTheme = useCallback(() => {
     document.documentElement.classList.add('theme-switching');
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const [uiScale, setUiScale] = useState<number>(() => loadSavedUiScale());
+
+  useLayoutEffect(() => {
+    applyUiScaleToDocument(uiScale);
+  }, [uiScale]);
+
+  const handleUiScaleChange = useCallback((nextScale: number) => {
+    setUiScale(clampUiScale(nextScale));
   }, []);
 
   const [clients, setClients] = useState<ClientRecord[]>(() => {
@@ -811,14 +827,14 @@ export default function App() {
 
         {/* Top Bar: 3-zone on Desktop, Responsive 2-row on Mobile without exceeding mobile sticky limits */}
         <header className="border-b border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_2px_10px_rgba(15,23,42,0.06)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.45)] md:sticky md:top-0 z-40">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-8">
             <button
               type="button"
               onClick={() => {
                 setOpenDetailSignal(0);
                 setActiveView('directory');
               }}
-              className="font-display text-lg md:text-xl font-semibold tracking-tight text-[#141416] dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="font-display text-base sm:text-lg md:text-xl font-semibold tracking-tight text-[#141416] dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               Client Ledger
             </button>
@@ -856,7 +872,7 @@ export default function App() {
               })}
             </nav>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -892,6 +908,11 @@ export default function App() {
                 )}
               </button>
 
+              <ScaleControlPopover
+                scale={uiScale}
+                onChange={handleUiScaleChange}
+              />
+
               <button
                 type="button"
                 onClick={() => setVersionModalOpen(true)}
@@ -919,7 +940,7 @@ export default function App() {
                   setModalDefaultModelCouple(activeView === 'modeling');
                   setModalOpen(true);
                 }}
-                className="rounded-md px-3 sm:px-4 py-2 bg-[#141416] dark:bg-white hover:bg-[#27272A] dark:hover:bg-[#E4E4E7] text-white dark:text-[#141416] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                className="h-9 rounded-md px-2.5 sm:px-3.5 bg-[#141416] dark:bg-white hover:bg-[#27272A] dark:hover:bg-[#E4E4E7] text-white dark:text-[#141416] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Plus size={14} />
                 <span className="hidden sm:inline">Add Client</span>
@@ -1090,9 +1111,13 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-dialog-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 dark:bg-black/75 p-4"
+            onClick={() => setPendingDeleteId(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 dark:bg-black/75 backdrop-blur-xs p-4"
           >
-            <div className="rounded-lg bg-white dark:bg-[#15151A] border border-[#CBD5E1] dark:border-[#32323B] max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="rounded-lg bg-white dark:bg-[#15151A] border border-[#CBD5E1] dark:border-[#32323B] max-w-md w-full p-6 space-y-4 shadow-2xl"
+            >
               <h3 id="delete-dialog-title" className="font-display text-lg font-semibold text-[#141416] dark:text-white">
                 Delete Client Record
               </h3>
@@ -1132,9 +1157,13 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="bulk-delete-dialog-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 dark:bg-black/75 p-4"
+            onClick={() => setPendingBulkDeleteIds(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 dark:bg-black/75 backdrop-blur-xs p-4"
           >
-            <div className="rounded-lg bg-white dark:bg-[#15151A] border border-[#CBD5E1] dark:border-[#32323B] max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="rounded-lg bg-white dark:bg-[#15151A] border border-[#CBD5E1] dark:border-[#32323B] max-w-md w-full p-6 space-y-4 shadow-2xl"
+            >
               <h3 id="bulk-delete-dialog-title" className="font-display text-lg font-semibold text-[#141416] dark:text-white">
                 Delete {pendingBulkDeleteClients.length} Selected Client{pendingBulkDeleteClients.length === 1 ? '' : 's'}
               </h3>
@@ -1180,8 +1209,15 @@ export default function App() {
 
         {/* Transient Notification Toast */}
         {toastMessage && (
-          <div className="fixed top-16 right-4 sm:top-20 sm:right-6 z-50 rounded-md bg-[#141416] dark:bg-white text-white dark:text-[#141416] px-4 py-2.5 text-xs font-medium shadow-xl flex items-center gap-2.5">
-            <span>{toastMessage}</span>
+          <div
+            role="status"
+            aria-live="polite"
+            onClick={() => setToastMessage('')}
+            title="Click to dismiss"
+            className="fixed top-16 md:top-[4.5rem] right-4 sm:right-6 z-50 max-w-sm rounded-lg border border-white/15 dark:border-[#CBD5E1] bg-[#141416] dark:bg-white text-white dark:text-[#141416] px-3.5 py-2.5 text-xs font-medium shadow-xl flex items-center gap-2 cursor-pointer"
+          >
+            <CheckCircle2 size={14} className="text-emerald-400 dark:text-emerald-600 shrink-0" />
+            <span className="leading-snug">{toastMessage}</span>
           </div>
         )}
       </div>
