@@ -427,11 +427,27 @@ function isInstagramCdnUrl(rawUrl?: string): boolean {
   }
 }
 
+export function isInstagramCdnUrlExpired(rawUrl?: string): boolean {
+  if (!rawUrl || !isInstagramCdnUrl(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    const oeHex = parsed.searchParams.get('oe');
+    if (!oeHex || !/^[0-9a-f]+$/i.test(oeHex)) return false;
+    const expiresAtMs = parseInt(oeHex, 16) * 1000;
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= 0) return false;
+    // Consider expired if within 2 minutes of expiry
+    return Date.now() >= expiresAtMs - 120_000;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveInstagramImageSrc(rawUrl: string, stage: number): string {
   if (!isSafeHttpUrl(rawUrl) || isInstagramStaticIcon(rawUrl)) return '';
   if (isInstagramCdnUrl(rawUrl)) {
     if (stage === 0) return `./api/image-proxy?url=${encodeURIComponent(rawUrl)}`;
     if (stage === 1) return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=900&output=jpg`;
+    if (stage === 2) return rawUrl;
     return '';
   }
   if (stage === 0) return rawUrl;
@@ -443,7 +459,7 @@ interface CachedInstagramEntry extends InstagramPreviewResult {
   cachedAt: number;
 }
 
-const IG_CACHE_KEY = 'AtelierLedger_IgCache_v3';
+const IG_CACHE_KEY = 'AtelierLedger_IgCache_v4';
 
 function loadIgCache(): Record<string, CachedInstagramEntry> {
   try {
@@ -453,7 +469,13 @@ function loadIgCache(): Record<string, CachedInstagramEntry> {
     const now = Date.now();
     const valid: Record<string, CachedInstagramEntry> = {};
     for (const [k, v] of Object.entries(parsed)) {
-      if (v && now - (v.cachedAt || 0) < GALLERY_CACHE_TTL_MS) {
+      if (
+        v &&
+        now - (v.cachedAt || 0) < GALLERY_CACHE_TTL_MS &&
+        v.avatarUrl &&
+        !isInstagramStaticIcon(v.avatarUrl) &&
+        !isInstagramCdnUrlExpired(v.avatarUrl)
+      ) {
         valid[k] = v;
       }
     }
@@ -551,10 +573,12 @@ export async function fetchInstagramPreview(
   if (!options?.bypassCache && cache[cacheKey]) {
     const cached = cache[cacheKey];
     const cleanAvatar =
-      isSafeHttpUrl(cached.avatarUrl) && !isInstagramStaticIcon(cached.avatarUrl)
+      isSafeHttpUrl(cached.avatarUrl) &&
+      !isInstagramStaticIcon(cached.avatarUrl) &&
+      !isInstagramCdnUrlExpired(cached.avatarUrl)
         ? cached.avatarUrl
         : '';
-    if (cleanAvatar || cached.bio) {
+    if (cleanAvatar) {
       return {
         handle: cached.handle,
         profileUrl: cached.profileUrl,
@@ -565,11 +589,15 @@ export async function fetchInstagramPreview(
     }
   }
 
-  // 1. Primary: First-party server Instagram + Threads + Wayback metadata endpoint
+  // 1. Primary: First-party server Instagram + Threads + StoryNavigation + Wayback metadata endpoint
   try {
+    const cacheBust = options?.bypassCache ? `&_t=${Date.now()}` : '';
     const apiRes = await fetch(
-      `./api/instagram-preview?handle=${encodeURIComponent(handle)}`,
-      { headers: { Accept: 'application/json' } }
+      `./api/instagram-preview?handle=${encodeURIComponent(handle)}${cacheBust}`,
+      {
+        headers: { Accept: 'application/json' },
+        cache: options?.bypassCache ? 'no-store' : 'default'
+      }
     );
     const contentType = (apiRes.headers.get('content-type') || '').toLowerCase();
     if (apiRes.ok && contentType.includes('application/json')) {
@@ -585,9 +613,13 @@ export async function fetchInstagramPreview(
         bio: (data.bio || '').trim(),
         avatarUrl: safeAvatar
       };
-      if (result.avatarUrl || result.bio) {
+      if (result.avatarUrl) {
         cache[cacheKey] = { ...result, cachedAt: Date.now() };
         saveIgCache(cache);
+        return result;
+      }
+      if (result.bio) {
+        // Return bio if present, but keep searching or avoid locking out avatar retries in cache
         return result;
       }
     }

@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.8)
+# Client Ledger (v1.8.9)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, universal interface scaling, and cross-device Google Drive catalog sync.
 
@@ -19,6 +19,10 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
 ## Changelog
+
+### v1.8.9 — 2026-12-15 (Public Instagram Profile Photo Pulling & Auto-Refresh Fix)
+- Added public Instagram profile photo and bio lookup for accounts without Threads profiles and prevented static fallback icons from cutting off preview retries.
+- Detected expired Instagram CDN image signatures and failed avatar loads so stale profile photos automatically refresh instead of staying blank.
 
 ### v1.8.8 — 2026-12-15 (Universal Interface Scale Slider & UI Polish)
 - Added a universal **Interface Scale** slider in the top utility bar (`80%`–`125%`, step/preset controls, and one-click reset) persisted in `localStorage` and applied pre-paint to prevent flicker.

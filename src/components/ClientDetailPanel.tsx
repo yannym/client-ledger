@@ -6,6 +6,7 @@ import {
   fetchGalleryPreview,
   fetchInstagramPreview,
   fetchPinterestPreview,
+  isInstagramCdnUrlExpired,
   isPinterestNoiseImage,
   isSafeHttpUrl,
   normalizeExternalUrl,
@@ -44,6 +45,7 @@ interface ClientDetailPanelProps {
 
 const attemptedPinterestSessions = new Set<string>();
 const attemptedInstagramSessions = new Set<string>();
+const attemptedInstagramErrorHeals = new Set<string>();
 const attemptedGallerySessions = new Set<string>();
 
 function InstagramImg({
@@ -72,7 +74,7 @@ function InstagramImg({
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage < 1) {
+        if (stage < 2) {
           setStage((s) => s + 1);
         } else {
           onPermanentFail?.();
@@ -273,7 +275,14 @@ export default function ClientDetailPanel({
 
   // Automatically pull Instagram profile picture & bio whenever a client has an Instagram handle
   const clientIgFetchedHandle = client?.instagramFetchedHandle;
-  const clientIgHasAvatarOrBio = Boolean(client?.instagramAvatarUrl || client?.instagramBio);
+  const clientIgAvatarExpired = isInstagramCdnUrlExpired(client?.instagramAvatarUrl);
+  const clientIgHasValidAvatar = Boolean(
+    client?.instagramAvatarUrl &&
+      isSafeHttpUrl(client.instagramAvatarUrl) &&
+      !clientIgAvatarExpired
+  );
+  const clientIgTitle = client?.instagramTitle;
+  const clientIgBio = client?.instagramBio;
 
   useEffect(() => {
     if (!clientId || !validIgHandle || !onUpdateClientFields) {
@@ -282,7 +291,7 @@ export default function ClientDetailPanel({
     }
     if (
       clientIgFetchedHandle?.toLowerCase() === validIgHandle.toLowerCase() &&
-      clientIgHasAvatarOrBio
+      clientIgHasValidAvatar
     ) {
       setIsPullingInstagram(false);
       return;
@@ -299,13 +308,13 @@ export default function ClientDetailPanel({
     setIsPullingInstagram(true);
     setInstagramErrorMsg('');
 
-    void fetchInstagramPreview(validIgHandle)
+    void fetchInstagramPreview(validIgHandle, { bypassCache: clientIgAvatarExpired })
       .then((preview) => {
         if (cancelled) return;
         onUpdateClientFields(clientId, {
           instagramAvatarUrl: preview.avatarUrl || undefined,
-          instagramTitle: preview.title || undefined,
-          instagramBio: preview.bio || undefined,
+          instagramTitle: preview.title || clientIgTitle || undefined,
+          instagramBio: preview.bio || clientIgBio || undefined,
           instagramFetchedHandle: validIgHandle
         });
       })
@@ -326,7 +335,10 @@ export default function ClientDetailPanel({
     clientId,
     validIgHandle,
     clientIgFetchedHandle,
-    clientIgHasAvatarOrBio,
+    clientIgHasValidAvatar,
+    clientIgAvatarExpired,
+    clientIgTitle,
+    clientIgBio,
     onUpdateClientFields
   ]);
 
@@ -561,15 +573,18 @@ export default function ClientDetailPanel({
 
       if (
         validIgHandle &&
-        cardClient.instagramFetchedHandle?.toLowerCase() !== validIgHandle.toLowerCase() &&
-        !cardClient.instagramAvatarUrl
+        (cardClient.instagramFetchedHandle?.toLowerCase() !== validIgHandle.toLowerCase() ||
+          !cardClient.instagramAvatarUrl ||
+          isInstagramCdnUrlExpired(cardClient.instagramAvatarUrl))
       ) {
         try {
-          const igPreview = await fetchInstagramPreview(validIgHandle);
+          const igPreview = await fetchInstagramPreview(validIgHandle, {
+            bypassCache: isInstagramCdnUrlExpired(cardClient.instagramAvatarUrl)
+          });
           const igUpdates: Partial<ClientRecord> = {
             instagramAvatarUrl: igPreview.avatarUrl || undefined,
-            instagramTitle: igPreview.title || undefined,
-            instagramBio: igPreview.bio || undefined,
+            instagramTitle: igPreview.title || cardClient.instagramTitle || undefined,
+            instagramBio: igPreview.bio || cardClient.instagramBio || undefined,
             instagramFetchedHandle: validIgHandle
           };
           cardClient = { ...cardClient, ...igUpdates };
@@ -647,6 +662,31 @@ export default function ClientDetailPanel({
       next.add(badUrl);
       return next;
     });
+
+    if (!validIgHandle || !onUpdateClientFields) return;
+    const healKey = `${client.id}:${validIgHandle.toLowerCase()}`;
+    if (attemptedInstagramErrorHeals.has(healKey)) return;
+    attemptedInstagramErrorHeals.add(healKey);
+
+    setIsPullingInstagram(true);
+    void fetchInstagramPreview(validIgHandle, { bypassCache: true })
+      .then((preview) => {
+        if (preview.avatarUrl && preview.avatarUrl !== badUrl) {
+          setFailedIgUrls(new Set());
+          onUpdateClientFields(client.id, {
+            instagramAvatarUrl: preview.avatarUrl,
+            instagramTitle: preview.title || client.instagramTitle || undefined,
+            instagramBio: preview.bio || client.instagramBio || undefined,
+            instagramFetchedHandle: validIgHandle
+          });
+        }
+      })
+      .catch(() => {
+        // Keep failed state if refresh also fails
+      })
+      .finally(() => {
+        setIsPullingInstagram(false);
+      });
   };
 
   const colSpanClass = hasPinterestSection ? 'lg:col-span-3' : 'lg:col-span-4';

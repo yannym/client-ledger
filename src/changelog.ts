@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.9',
+    date: '2026-12-15',
+    title: 'Public Instagram Profile Photo Pulling & Auto-Refresh Fix',
+    changes: [
+      'Added reliable public Instagram profile photo and bio lookup for accounts without Threads profiles, and prevented static fallback icons from short-circuiting preview retries.',
+      'Detected expired signed Instagram CDN image timestamps (oe=) and permanently failed avatar URLs so expired or missing profile photos automatically refresh instead of staying blank.',
+      'Disabled HTTP caching on empty profile responses, bumped the local Instagram cache, and added a direct browser fallback stage alongside the image proxy.'
+    ]
+  },
+  {
     version: '1.8.8',
     date: '2026-12-15',
     title: 'Universal Interface Scale Slider & UI Polish',

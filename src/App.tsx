@@ -34,6 +34,7 @@ import {
   fetchGalleryPreview,
   fetchInstagramPreview,
   fetchPinterestPreview,
+  isInstagramCdnUrlExpired,
   isPinterestNoiseImage,
   isSafeHttpUrl,
   normalizeExternalUrl
@@ -241,15 +242,21 @@ export default function App() {
       .map((c) => {
         const handle = cleanInstagramHandle(c.instagram);
         if (!handle) return null;
-        const hasIgData = Boolean(c.instagramAvatarUrl || c.instagramBio);
-        if (c.instagramFetchedHandle?.toLowerCase() === handle.toLowerCase() && hasIgData) {
+        const avatarExpired = isInstagramCdnUrlExpired(c.instagramAvatarUrl);
+        const hasValidAvatar = Boolean(
+          c.instagramAvatarUrl && isSafeHttpUrl(c.instagramAvatarUrl) && !avatarExpired
+        );
+        if (c.instagramFetchedHandle?.toLowerCase() === handle.toLowerCase() && hasValidAvatar) {
           return null;
         }
         const key = `${c.id}:${handle.toLowerCase()}`;
         if (attemptedBgIgRef.current.has(key)) return null;
-        return { id: c.id, handle, key };
+        return { id: c.id, handle, key, bypassCache: avatarExpired };
       })
-      .filter((item): item is { id: string; handle: string; key: string } => Boolean(item));
+      .filter(
+        (item): item is { id: string; handle: string; key: string; bypassCache: boolean } =>
+          Boolean(item)
+      );
 
     if (candidates.length === 0) return;
 
@@ -261,7 +268,7 @@ export default function App() {
       if (cancelled) return;
       attemptedBgIgRef.current.add(nextTarget.key);
 
-      void fetchInstagramPreview(nextTarget.handle)
+      void fetchInstagramPreview(nextTarget.handle, { bypassCache: nextTarget.bypassCache })
         .then((preview) => {
           if (cancelled) return;
           setClients((prev) =>
@@ -272,8 +279,8 @@ export default function App() {
               return {
                 ...c,
                 instagramAvatarUrl: preview.avatarUrl || undefined,
-                instagramTitle: preview.title || undefined,
-                instagramBio: preview.bio || undefined,
+                instagramTitle: preview.title || c.instagramTitle || undefined,
+                instagramBio: preview.bio || c.instagramBio || undefined,
                 instagramFetchedHandle: nextTarget.handle
               };
             })

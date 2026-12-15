@@ -1,6 +1,7 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import dns from 'node:dns/promises';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -773,7 +774,9 @@ async function fetchExternalHtml(
         const enriched = { ...result, sourceUrl: candidateUrl };
         lastResult = enriched;
         const seo = extractSeoPreview(result.html, result.finalUrl, candidateUrl);
-        if (seo.coverImageUrl || seo.previewImages.length > 0) {
+        const hasRealCover =
+          Boolean(seo.coverImageUrl) && !isInstagramStaticIcon(seo.coverImageUrl);
+        if (hasRealCover || seo.previewImages.length > 0) {
           return enriched;
         }
       } catch (err) {
@@ -796,7 +799,7 @@ async function fetchExternalImage(startUrl: string): Promise<{ buffer: Buffer; c
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (compatible; ClientLedger/1.8; +https://yannym.github.io/client-ledger/)',
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
         Accept: 'image/avif,image/webp,image/apng,image/jpeg,image/png,image/*;q=0.8'
       }
     });
@@ -908,6 +911,123 @@ function applyInstagramHtmlPreview(
   }
 }
 
+const STORYNAV_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+let storyNavSession: { csrf: string; cookieHeader: string; fetchedAt: number } | null = null;
+const STORYNAV_SESSION_TTL_MS = 4 * 60 * 1000;
+
+async function getStoryNavSession(forceRefresh = false) {
+  if (
+    !forceRefresh &&
+    storyNavSession &&
+    Date.now() - storyNavSession.fetchedAt < STORYNAV_SESSION_TTL_MS &&
+    storyNavSession.csrf &&
+    storyNavSession.cookieHeader
+  ) {
+    return storyNavSession;
+  }
+
+  const pageRes = await fetch('https://storynavigation.com/', {
+    method: 'GET',
+    signal: AbortSignal.timeout(6000),
+    headers: {
+      'User-Agent': STORYNAV_USER_AGENT,
+      Accept: 'text/html,application/xhtml+xml'
+    }
+  });
+  if (!pageRes.ok) {
+    throw new Error(`StoryNavigation returned HTTP ${pageRes.status}`);
+  }
+  const getSetCookie = (pageRes.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;
+  const setCookies = typeof getSetCookie === 'function' ? getSetCookie.call(pageRes.headers) : [];
+  const cookieHeader = setCookies.map((c) => c.split(';')[0]).filter(Boolean).join('; ');
+  const html = await pageRes.text();
+  const csrf = html.match(/name=["']csrf-token["']\s+content=["']([^"']+)["']/i)?.[1] || '';
+  if (!csrf || !cookieHeader) {
+    throw new Error('StoryNavigation session tokens unavailable');
+  }
+  storyNavSession = { csrf, cookieHeader, fetchedAt: Date.now() };
+  return storyNavSession;
+}
+
+async function fetchStoryNavigationProfile(username: string): Promise<{
+  title?: string;
+  bio?: string;
+  avatarUrl?: string;
+} | null> {
+  const profileUrl = `https://www.instagram.com/${username}/`;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const session = await getStoryNavSession(attempt > 0);
+    const res = await fetch('https://storynavigation.com/get-user-profile', {
+      method: 'POST',
+      signal: AbortSignal.timeout(12000),
+      headers: {
+        'User-Agent': STORYNAV_USER_AGENT,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/plain, */*',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRF-TOKEN': session.csrf,
+        Cookie: session.cookieHeader,
+        Origin: 'https://storynavigation.com',
+        Referer: `https://storynavigation.com/user/${encodeURIComponent(username)}`
+      },
+      body: JSON.stringify({ userName: username })
+    });
+
+    if ((res.status === 403 || res.status === 419) && attempt === 0) {
+      storyNavSession = null;
+      continue;
+    }
+
+    if (!res.ok) return null;
+
+    const json = (await res.json()) as {
+      found?: boolean;
+      accountInfo?: {
+        username?: string;
+        fullName?: string;
+        biography?: string;
+        profilePicUrl?: string;
+      };
+    };
+
+    const info = json?.accountInfo;
+    if (!json?.found || !info || Array.isArray(info)) return null;
+
+    let decodedAvatar = '';
+    if (typeof info.profilePicUrl === 'string' && info.profilePicUrl.trim()) {
+      const rawB64 = info.profilePicUrl.trim();
+      if (/^https?:\/\//i.test(rawB64)) {
+        decodedAvatar = toSafeHttpUrl(rawB64, profileUrl);
+      } else {
+        try {
+          const decoded = Buffer.from(rawB64, 'base64').toString('utf8').trim();
+          decodedAvatar = toSafeHttpUrl(decoded, profileUrl);
+        } catch {
+          decodedAvatar = '';
+        }
+      }
+      if (isInstagramStaticIcon(decodedAvatar)) {
+        decodedAvatar = '';
+      }
+    }
+
+    const fullName = typeof info.fullName === 'string' ? info.fullName.trim() : '';
+    const title = fullName ? `${fullName} (@${username})` : '';
+    const bio = typeof info.biography === 'string' ? info.biography.trim() : '';
+
+    if (!decodedAvatar && !bio && !title) return null;
+    return {
+      title: title || undefined,
+      bio: bio || undefined,
+      avatarUrl: decodedAvatar || undefined
+    };
+  }
+
+  return null;
+}
+
 async function fetchInstagramProfilePreview(username: string) {
   const profileUrl = `https://www.instagram.com/${username}/`;
   const state = { title: '', bio: '', avatarUrl: '' };
@@ -918,7 +1038,7 @@ async function fetchInstagramProfilePreview(username: string) {
       `https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`,
       {
         method: 'GET',
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(3000),
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
@@ -994,7 +1114,21 @@ async function fetchInstagramProfilePreview(username: string) {
     }
   }
 
-  // 4. Fallback for IG accounts without Threads: Internet Archive Wayback Machine snapshot
+  // 4. Public Instagram profile mirror fallback (works for public IG accounts without a Threads profile)
+  if (!state.avatarUrl || !state.bio) {
+    try {
+      const snRes = await fetchStoryNavigationProfile(username);
+      if (snRes) {
+        if (!state.title && snRes.title) state.title = snRes.title;
+        if (!state.bio && snRes.bio) state.bio = snRes.bio;
+        if (!state.avatarUrl && snRes.avatarUrl) state.avatarUrl = snRes.avatarUrl;
+      }
+    } catch {
+      // Fall through to Wayback
+    }
+  }
+
+  // 5. Fallback for IG accounts without Threads: Internet Archive Wayback Machine snapshot
   if (!state.avatarUrl && !state.bio) {
     try {
       const wbRes = await fetch(
@@ -1023,7 +1157,7 @@ async function fetchInstagramProfilePreview(username: string) {
     }
   }
 
-  // 5. Google Search Grounding via Gemini API fallback
+  // 6. Google Search Grounding via Gemini API fallback
   if (!state.avatarUrl || !state.bio) {
     try {
       const geminiRes = await fetchSocialViaGeminiSearch('instagram', username);
@@ -1145,7 +1279,11 @@ async function startServer() {
 
     try {
       const preview = await fetchInstagramProfilePreview(username);
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      const bypass = Boolean(req.query.refresh || req.query._t);
+      res.setHeader(
+        'Cache-Control',
+        preview.avatarUrl && !bypass ? 'public, max-age=1800' : 'no-store'
+      );
       res.json(preview);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to fetch Instagram profile preview.';
@@ -1172,9 +1310,40 @@ async function startServer() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ...(hmrDisabled ? { ws: false } : { hmr: { server: httpServer } })
+      },
+      ...(hmrDisabled
+        ? {
+            plugins: [
+              {
+                name: 'disable-hmr-client-ws',
+                enforce: 'post' as const,
+                transform(code: string, id: string) {
+                  if (
+                    id.endsWith('/vite/dist/client/client.mjs') ||
+                    id.endsWith('\\vite\\dist\\client\\client.mjs')
+                  ) {
+                    return code
+                      .replace('console.debug("[vite] connecting...");', '/* HMR disabled */')
+                      .replace(
+                        'transport.connect(createHMRHandler(handleMessage));',
+                        '/* HMR WebSocket disabled */'
+                      )
+                      .replace('ws.send(JSON.stringify(data));', 'ws?.send(JSON.stringify(data));');
+                  }
+                  return null;
+                }
+              }
+            ]
+          }
+        : {}),
       appType: 'spa'
     });
     app.use(vite.middlewares);
@@ -1186,7 +1355,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Client Ledger server running at http://0.0.0.0:${PORT}`);
   });
 }
