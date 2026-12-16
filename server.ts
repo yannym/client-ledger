@@ -1356,7 +1356,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Client Ledger server running at http://0.0.0.0:${PORT}`);
+    console.log(`Client Ledger server running at http://localhost:${PORT} (listening on 0.0.0.0:${PORT})`);
   });
 }
 

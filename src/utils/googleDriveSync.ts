@@ -67,6 +67,12 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/unauthorized-domain') {
       const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      if (host === '0.0.0.0' && typeof window !== 'undefined') {
+        const portSuffix = window.location.port ? `:${window.location.port}` : '';
+        throw new Error(
+          `Open the app at http://localhost${portSuffix} instead of 0.0.0.0 for Google Sign-In to work.`
+        );
+      }
       throw new Error(
         `Domain "${host}" is not authorized for Google Sign-In yet. Add "${host}" under Firebase Authentication > Settings > Authorized domains.`
       );
