@@ -116,9 +116,56 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 ### v1.0.0 — 2026-11-26 (Initial Client Ledger & Map Launch)
 - Launched Client Directory, manual client modal, CSV export, and interactive Google Maps client atlas.
 
-## Local Development
+## Local Development & Rebuilding on Mac
+
+Running Client Ledger locally on your Mac runs the full Express backend (`server.ts`) so Instagram profile photos, bios, Pinterest moodboards, Pic-Time covers, and image proxying work without static-hosting rate limits.
+
+### 1. First-Time Setup
 
 ```bash
+git clone https://github.com/yannym/client-ledger.git
+cd client-ledger
 npm install
-npm run dev
 ```
+
+If `npm` prints an `install-scripts` / `allowScripts` warning for `esbuild`, approve and rebuild it so Vite and `tsx` have the native macOS binary:
+
+```bash
+npm install-scripts approve esbuild
+npm rebuild esbuild
+```
+
+*(Optional)* Create a `.env` file in the project root if you want interactive **Client Map** pins or the **Gemini Search Grounding** fallback:
+
+```env
+VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+### 2. Pull the Latest Source from GitHub & Rebuild with npm
+
+Whenever updates are pushed to GitHub:
+
+```bash
+cd client-ledger
+git pull origin main
+npm install
+npm run build
+```
+
+*(If Git warns about local uncommitted edits when pulling, run `git pull --rebase --autostash origin main` instead.)*
+
+### 3. Start & Open in Browser
+
+- **Development server (recommended for quick local use):**
+  ```bash
+  npm run dev
+  ```
+- **Built production server:**
+  ```bash
+  NODE_ENV=production npx tsx server.ts
+  ```
+  *(If you use a `.env` file for `GEMINI_API_KEY`, run `NODE_ENV=production npx tsx --env-file=.env server.ts`.)*
+
+Open **`http://localhost:3000`** in Chrome or Safari *(always use `localhost` rather than `0.0.0.0` so Google Sign-In / Drive Sync works without extra domain setup)*.
+

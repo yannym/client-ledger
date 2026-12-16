@@ -1,7 +1,10 @@
-import React, { useEffect } from 'react';
-import { X, History } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, History, Terminal, ChevronDown, ChevronUp, Copy, Check } from 'lucide-react';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../changelog';
 import { formatDisplayDate } from '../utils/clientSearch';
+
+const UPDATE_REBUILD_CMD = `git pull origin main && npm install && npm run build
+npm run dev`;
 
 interface VersionHistoryModalProps {
   isOpen: boolean;
@@ -12,6 +15,19 @@ export default function VersionHistoryModal({
   isOpen,
   onClose
 }: VersionHistoryModalProps) {
+  const [showUpdateGuide, setShowUpdateGuide] = useState(false);
+  const [copiedUpdateCmd, setCopiedUpdateCmd] = useState(false);
+
+  const handleCopyUpdateCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(UPDATE_REBUILD_CMD);
+      setCopiedUpdateCmd(true);
+      window.setTimeout(() => setCopiedUpdateCmd(false), 2000);
+    } catch {
+      // Clipboard blocked in current context
+    }
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     const handleEsc = (e: KeyboardEvent) => {
@@ -110,6 +126,45 @@ export default function VersionHistoryModal({
               </section>
             );
           })}
+
+          <div className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-[#FAFAFB] dark:bg-[#191920] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowUpdateGuide((prev) => !prev)}
+              aria-expanded={showUpdateGuide}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#141416] dark:text-white cursor-pointer hover:bg-[#F3F4F6]/70 dark:hover:bg-[#1E1E24] transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Terminal size={13} className="text-[#2563EB] dark:text-[#60A5FA]" />
+                Pull Latest from GitHub &amp; Rebuild Locally (Mac / npm)
+              </span>
+              {showUpdateGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+
+            {showUpdateGuide && (
+              <div className="px-4 pb-4 pt-2.5 border-t border-[#E2E8F0] dark:border-[#2C2C35] space-y-2.5 text-xs text-[#4B5563] dark:text-[#A1A1AA] leading-relaxed">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-[#141416] dark:text-white">
+                    Run inside your <span className="font-mono">client-ledger</span> folder:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyUpdateCmd()}
+                    className="rounded-md px-2.5 py-1 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:border-[#2563EB] text-[11px] font-medium text-[#141416] dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedUpdateCmd ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    {copiedUpdateCmd ? 'Copied' : 'Copy Commands'}
+                  </button>
+                </div>
+                <pre className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-white dark:bg-[#111115] p-2.5 text-[11px] font-mono text-[#374151] dark:text-[#D4D4D8] overflow-x-auto select-all">
+                  {UPDATE_REBUILD_CMD}
+                </pre>
+                <p>
+                  Then open <span className="font-mono font-semibold text-[#141416] dark:text-white">http://localhost:3000</span> (use <span className="font-mono">localhost</span>, not <span className="font-mono">0.0.0.0</span>, so Google Drive Sync works). If <span className="font-mono">npm install</span> warns about <span className="font-mono">esbuild</span> scripts, run <span className="font-mono">npm install-scripts approve esbuild &amp;&amp; npm rebuild esbuild</span>. To run the compiled production server directly, use <span className="font-mono">NODE_ENV=production npx tsx --env-file=.env server.ts</span>.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#191920] flex items-center justify-between gap-3">
