@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.9)
+# Client Ledger (v1.8.10)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, universal interface scaling, and cross-device Google Drive catalog sync.
 
@@ -18,7 +18,17 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 - Your catalog is saved as `Client Ledger Catalog.json` in your Google Drive.
 - On a new phone, tablet, or browser with no local edits yet, signing in automatically pulls your Drive catalog. You can also choose **Pull from Drive**, **Merge Both**, **Save to Drive**, or download/restore a portable `.json` backup at any time.
 
+## Refreshing Source Data (Gmail → Google Action → Drive)
+
+1. **Pull new HoneyBook emails from Gmail:** Open your Inquiries Google Sheet in Drive (or `script.google.com`) and run your Gmail → Sheets Google Apps Script action. It scans HoneyBook inquiry emails by `messageId`, skips previously logged messages, and appends new rows into the **`Inquiries`** tab (`messageId,receivedAt,honeybookUrl,clientName,partnerName,instagram,email,phone,sessionType,whatStoodOut,referralSource,desiredDate,location,budget,planner,pinterest,message`).
+2. **Load the updated sheet:** Export **File → Download → `.xlsx`** (or `.csv`) from Google Sheets and upload it under **HoneyBook Import**. Previously imported rows are marked **Already in ledger** and left unchecked so edits, map pins, and gallery covers stay intact. *(A copyable header row and starter Apps Script are also built into **HoneyBook Import**.)*
+3. **Sync to Google Drive:** Open **Drive Sync** in the top bar and click **Save to Drive** so `Client Ledger Catalog.json` updates across all devices.
+
 ## Changelog
+
+### v1.8.10 — 2026-12-16 (Gmail-to-Drive Refresh Guide & Sub-100% Scaling Viewport Fix)
+- Added step-by-step instructions in **HoneyBook Import** and **Drive Sync** for refreshing source data from Gmail via Google Apps Script into Drive, with copyable 17-column headers and a starter script.
+- Anchored the bottom **Search & Filter** dock flush to the bottom of the screen across all scale settings and expanded client card and list real estate when scaling below `100%`.
 
 ### v1.8.9 — 2026-12-15 (Public Instagram Profile Photo Pulling & Auto-Refresh Fix)
 - Added public Instagram profile photo and bio lookup for accounts without Threads profiles and prevented static fallback icons from cutting off preview retries.

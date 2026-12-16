@@ -695,7 +695,7 @@ export default function ClientDetailPanel({
     <section
       aria-label="Selected client details"
       style={heightPx ? ({ '--detail-h': `${heightPx}px` } as React.CSSProperties) : undefined}
-      className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_22px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.55)] flex flex-col overflow-hidden lg:h-[calc(var(--detail-h)*var(--ui-scale,1))]"
+      className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_22px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.55)] flex flex-col overflow-hidden md:h-[calc(var(--detail-h)*max(var(--ui-scale,1),1+(1-var(--ui-scale,1))*0.45))]"
     >
       {/* Hero Banner Header: Uses Unique Past-Shoot Cover Photo When Available */}
       <div className="relative px-5 py-4 bg-gradient-to-r from-[#3D2417] via-[#5A3522] to-[#2B1A12] text-white shrink-0 overflow-hidden">

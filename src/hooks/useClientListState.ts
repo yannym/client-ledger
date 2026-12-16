@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ClientRecord,
   ClientStatus,
@@ -79,6 +79,10 @@ export function useClientListState({
   });
 
   const [tableHeight, setTableHeight] = useState<number>(defaultTableHeight);
+  const [hasCustomTableHeight, setHasCustomTableHeight] = useState<boolean>(false);
+  const [autoTableHeight, setAutoTableHeight] = useState<number | null>(null);
+  const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  const dockWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     try {
@@ -155,6 +159,90 @@ export function useClientListState({
     searchScope,
     sortField
   ]);
+
+  const recomputeAutoTableHeight = useCallback(() => {
+    if (hasCustomTableHeight || typeof window === 'undefined') return;
+    if (window.innerWidth < 768) {
+      setAutoTableHeight(null);
+      return;
+    }
+    const tableEl = tableWrapRef.current;
+    const dockEl = dockWrapRef.current;
+    if (!tableEl || !dockEl) return;
+
+    const tableRect = tableEl.getBoundingClientRect();
+    const dockRect = dockEl.getBoundingClientRect();
+    if (tableRect.width === 0 || dockRect.height === 0) return;
+
+    const tablePageTop = tableRect.top + window.scrollY;
+    const handleHeight = tableEl.nextElementSibling?.getBoundingClientRect().height || 14;
+    const bottomChromeReserve = 24;
+    const available = Math.floor(
+      window.innerHeight - tablePageTop - dockRect.height - handleHeight - bottomChromeReserve
+    );
+    const nextHeight = Math.max(240, available);
+    setAutoTableHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+  }, [hasCustomTableHeight]);
+
+  useLayoutEffect(() => {
+    recomputeAutoTableHeight();
+    if (hasCustomTableHeight) return;
+
+    let rafId = 0;
+    const scheduleRecompute = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        recomputeAutoTableHeight();
+      });
+    };
+
+    window.addEventListener('resize', scheduleRecompute);
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleRecompute) : null;
+    if (observer && dockWrapRef.current) {
+      observer.observe(dockWrapRef.current);
+    }
+
+    const styleObserver =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(scheduleRecompute)
+        : null;
+    if (styleObserver) {
+      styleObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style']
+      });
+    }
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleRecompute);
+      observer?.disconnect();
+      styleObserver?.disconnect();
+    };
+  }, [
+    recomputeAutoTableHeight,
+    hasCustomTableHeight,
+    detailHeight,
+    filtersExpanded,
+    filteredClients.length,
+    checkedIds.size,
+    selectedClientId
+  ]);
+
+  const handleTableResize = useCallback((nextHeight: number) => {
+    setHasCustomTableHeight(true);
+    setTableHeight(nextHeight);
+  }, []);
+
+  const resetTableHeight = useCallback(() => {
+    setHasCustomTableHeight(false);
+    setTableHeight(defaultTableHeight);
+  }, [defaultTableHeight]);
+
+  const activeTableHeight = hasCustomTableHeight
+    ? tableHeight
+    : (autoTableHeight ?? tableHeight);
 
   // Prune checked IDs if clients are deleted or untagged externally
   useEffect(() => {
@@ -377,8 +465,12 @@ export function useClientListState({
     setFiltersExpanded,
     detailHeight,
     setDetailHeight,
-    tableHeight,
-    setTableHeight,
+    tableHeight: activeTableHeight,
+    hasCustomTableHeight,
+    setTableHeight: handleTableResize,
+    resetTableHeight,
+    tableWrapRef,
+    dockWrapRef,
     rowRefs,
     selectAllRef,
     searchInputRef,

@@ -562,7 +562,7 @@ export default function ClientMapView({
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-3 lg:space-y-0">
+    <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-3 lg:space-y-0">
       {/* Mobile-Only Quick Switcher & Map Action Strip (< lg) */}
       <div className="lg:hidden rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_4px_14px_rgba(15,23,42,0.06)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)] p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2">

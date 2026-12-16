@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.10',
+    date: '2026-12-16',
+    title: 'Gmail-to-Drive Refresh Guide & Sub-100% Scaling Viewport Fix',
+    changes: [
+      'Added step-by-step instructions in HoneyBook Import and Drive Sync for refreshing source inquiries from Gmail via the Google Apps Script action into Google Drive, including copyable 17-column headers and a starter script.',
+      'Pinned the bottom Search & Filter dock flush to the bottom edge of the viewport at all interface scales so lowering scale below 100% never leaves dead space below the search bar.',
+      'Expanded the client details card and dynamically sized desktop client list tables to fill unlocked vertical real estate when scaling below 100%.'
+    ]
+  },
+  {
     version: '1.8.9',
     date: '2026-12-15',
     title: 'Public Instagram Profile Photo Pulling & Auto-Refresh Fix',

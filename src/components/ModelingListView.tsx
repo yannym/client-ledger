@@ -99,7 +99,11 @@ export default function ModelingListView({
     detailHeight,
     setDetailHeight,
     tableHeight,
+    hasCustomTableHeight,
     setTableHeight,
+    resetTableHeight,
+    tableWrapRef,
+    dockWrapRef,
     rowRefs,
     selectAllRef,
     searchInputRef,
@@ -150,7 +154,7 @@ export default function ModelingListView({
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-2 space-y-3 sm:space-y-4">
+    <div className="w-full flex-1 flex flex-col max-w-[1440px] mx-auto px-3 sm:px-6 pt-3 sm:pt-5 space-y-3 sm:space-y-4">
       {/* Slim Summary & Quick-Tag Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6B7280] dark:text-[#A1A1AA]">
@@ -381,10 +385,15 @@ export default function ModelingListView({
           </div>
 
           {/* Desktop & Tablet Table View (>= md) */}
-          <div className="hidden md:block pb-2">
+          <div className="hidden md:block">
             <div
+              ref={tableWrapRef}
               style={{ '--table-h': `${tableHeight}px` } as React.CSSProperties}
-              className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col lg:h-[calc(var(--table-h)*var(--ui-scale,1))]"
+              className={`rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col ${
+                hasCustomTableHeight
+                  ? 'md:h-[calc(var(--table-h)*max(1,var(--ui-scale,1)))]'
+                  : 'md:h-[var(--table-h)]'
+              }`}
             >
               <div className="overflow-auto flex-1">
                 <table className="w-full text-left border-collapse">
@@ -567,9 +576,9 @@ export default function ModelingListView({
               direction="horizontal"
               value={tableHeight}
               min={240}
-              max={860}
+              max={960}
               onChange={setTableHeight}
-              onReset={() => setTableHeight(400)}
+              onReset={resetTableHeight}
               label="Resize modeling table height"
             />
           </div>
@@ -605,6 +614,7 @@ export default function ModelingListView({
         onExpandFilters={() => setFiltersExpanded(true)}
         onResetAllFilters={resetAllFilters}
         searchInputRef={searchInputRef}
+        dockRef={dockWrapRef}
       />
 
       {/* Mobile Full Modeling Detail Sheet Overlay (< md) */}

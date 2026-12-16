@@ -9,7 +9,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   X,
-  HardDrive
+  HardDrive,
+  ChevronDown,
+  ChevronUp,
+  BookOpen
 } from 'lucide-react';
 import { ClientRecord } from '../types';
 import {
@@ -79,6 +82,7 @@ export default function DriveSyncModal({
   const [confirmPullOpen, setConfirmPullOpen] = useState(false);
   const [localMsg, setLocalMsg] = useState('');
   const [localError, setLocalError] = useState('');
+  const [showRefreshHelp, setShowRefreshHelp] = useState(false);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -435,6 +439,36 @@ export default function DriveSyncModal({
                 className="hidden"
               />
             </div>
+          </div>
+
+          {/* Gmail -> Google Action -> Drive Refresh Guide */}
+          <div className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-[#FAFAFB] dark:bg-[#191920] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowRefreshHelp((prev) => !prev)}
+              aria-expanded={showRefreshHelp}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#141416] dark:text-white cursor-pointer hover:bg-[#F3F4F6]/70 dark:hover:bg-[#1E1E24] transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <BookOpen size={13} className="text-[#2563EB] dark:text-[#60A5FA]" />
+                How to Refresh Source Data (Gmail → Google Action → Drive)
+              </span>
+              {showRefreshHelp ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+
+            {showRefreshHelp && (
+              <div className="px-4 pb-4 pt-2 border-t border-[#E2E8F0] dark:border-[#2C2C35] space-y-2 text-xs text-[#4B5563] dark:text-[#A1A1AA] leading-relaxed">
+                <p>
+                  <span className="font-semibold text-[#141416] dark:text-white">1. Pull new inquiries from Gmail:</span> Open your Inquiries Google Sheet in Drive (or <span className="font-mono text-[#141416] dark:text-[#E4E4E7]">script.google.com</span>) and run the Gmail parser Google Action / Apps Script to append new HoneyBook emails by <span className="font-mono">messageId</span>.
+                </p>
+                <p>
+                  <span className="font-semibold text-[#141416] dark:text-white">2. Load the refreshed sheet:</span> Export <span className="font-medium text-[#141416] dark:text-white">File → Download → .xlsx or .csv</span> and upload it under <span className="font-semibold text-[#141416] dark:text-white">HoneyBook Import</span> (existing clients are automatically skipped). You can also copy the expected headers and starter Apps Script there.
+                </p>
+                <p>
+                  <span className="font-semibold text-[#141416] dark:text-white">3. Save back to Drive:</span> Click <span className="font-semibold text-[#141416] dark:text-white">Save to Drive</span> above so <span className="font-mono text-[#141416] dark:text-[#E4E4E7]">{DRIVE_CATALOG_FILENAME}</span> carries your updated clients to every device.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

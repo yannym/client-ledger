@@ -987,7 +987,7 @@ export default function App() {
           </nav>
         </header>
 
-        <main className="flex-1">
+        <main className="flex-1 flex flex-col min-h-0">
           {activeView === 'directory' && (
             <ClientDirectory
               clients={clients}

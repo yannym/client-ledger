@@ -13,7 +13,20 @@ import {
   WorkbookSheetData
 } from '../utils/honeybookParser';
 import ResizeHandle from './ResizeHandle';
-import { Upload, CheckSquare, Square, FileSpreadsheet, Code2, FileText, Table } from 'lucide-react';
+import {
+  Upload,
+  CheckSquare,
+  Square,
+  FileSpreadsheet,
+  Code2,
+  FileText,
+  Table,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Check
+} from 'lucide-react';
 
 interface HoneyBookImportViewProps {
   existingClients: ClientRecord[];
@@ -53,6 +66,87 @@ const MAPPABLE_FIELDS: FieldKey[] = [
 
 const ATTACHED_INQUIRIES_URL = './assets/aistudio/Honeybook-Client-List_dcca398c';
 
+const EXPECTED_HEADERS_CSV =
+  'messageId,receivedAt,honeybookUrl,clientName,partnerName,instagram,email,phone,sessionType,whatStoodOut,referralSource,desiredDate,location,budget,planner,pinterest,message';
+
+const STARTER_APPS_SCRIPT = `// Google Apps Script: Gmail HoneyBook Inquiries -> Google Sheets ("Inquiries" tab in Drive)
+const SHEET_TAB_NAME = 'Inquiries';
+const GMAIL_QUERY = '(from:honeybook.com OR "honeybook.com/app/event") newer_than:90d';
+const HEADERS = [
+  'messageId', 'receivedAt', 'honeybookUrl', 'clientName', 'partnerName',
+  'instagram', 'email', 'phone', 'sessionType', 'whatStoodOut',
+  'referralSource', 'desiredDate', 'location', 'budget', 'planner', 'pinterest', 'message'
+];
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Client Ledger')
+    .addItem('Refresh Inquiries from Gmail', 'syncHoneyBookGmailToSheet')
+    .addToUi();
+}
+
+function syncHoneyBookGmailToSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_TAB_NAME);
+  if (!sheet) sheet = ss.insertSheet(SHEET_TAB_NAME);
+  if (sheet.getLastRow() === 0) sheet.appendRow(HEADERS);
+
+  const lastRow = sheet.getLastRow();
+  const seenIds = new Set(
+    lastRow > 1
+      ? sheet.getRange(2, 1, lastRow - 1, 1).getValues().flat().map(String)
+      : []
+  );
+
+  const pick = (text, labels) => {
+    for (const label of labels) {
+      const m = text.match(new RegExp(label + '\\\\s*[:\\\\-]?\\\\s*(.+)', 'i'));
+      if (m && m[1]) return m[1].trim();
+    }
+    return '';
+  };
+
+  const threads = GmailApp.search(GMAIL_QUERY, 0, 100);
+  const rowsToAdd = [];
+
+  for (const thread of threads) {
+    for (const msg of thread.getMessages()) {
+      const id = msg.getId();
+      if (seenIds.has(id)) continue;
+
+      const body = msg.getPlainBody() || '';
+      const hbMatch = body.match(/https?:\\/\\/app\\.honeybook\\.com\\/app\\/event\\/[^\\s)"'>]+/i);
+      const pinMatch = body.match(/https?:\\/\\/(?:www\\.)?(?:pin\\.it|pinterest\\.com)\\/[^\\s)"'>]+/i);
+      const igMatch = body.match(/@[A-Za-z0-9_.]{2,30}/);
+
+      rowsToAdd.push([
+        id,
+        msg.getDate().toISOString(),
+        hbMatch ? hbMatch[0] : '',
+        pick(body, ['Client Name', 'Full Name', 'Name']),
+        pick(body, ['Partner Name', 'Partner', 'Fiancé', 'Fiance']),
+        pick(body, ['Instagram', 'IG']) || (igMatch ? igMatch[0] : ''),
+        pick(body, ['Email']) || msg.getReplyTo() || '',
+        pick(body, ['Phone', 'Phone Number']),
+        pick(body, ['Session Type', 'Project Type', 'Event Type']),
+        pick(body, ['What stood out', 'What drew you']),
+        pick(body, ['Referral Source', 'How did you hear', 'Referred by']),
+        pick(body, ['Desired Date', 'Event Date', 'Wedding Date', 'Date']),
+        pick(body, ['Location', 'Venue']),
+        pick(body, ['Budget', 'Estimated Budget']),
+        pick(body, ['Planner', 'Coordinator']),
+        pick(body, ['Pinterest']) || (pinMatch ? pinMatch[0] : ''),
+        pick(body, ['Message', 'Tell us more', 'Notes']) || body.slice(0, 1200)
+      ]);
+      seenIds.add(id);
+    }
+  }
+
+  if (rowsToAdd.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, rowsToAdd.length, HEADERS.length).setValues(rowsToAdd);
+  }
+}`;
+
 export default function HoneyBookImportView({
   existingClients,
   onImportClients,
@@ -72,6 +166,20 @@ export default function HoneyBookImportView({
 
   const [leftPaneWidth, setLeftPaneWidth] = useState<number>(460);
   const [previewHeight, setPreviewHeight] = useState<number>(460);
+  const [showAppsScriptGuide, setShowAppsScriptGuide] = useState<boolean>(false);
+  const [copiedTarget, setCopiedTarget] = useState<'headers' | 'script' | null>(null);
+
+  const handleCopyText = async (text: string, target: 'headers' | 'script') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTarget(target);
+      window.setTimeout(() => {
+        setCopiedTarget((curr) => (curr === target ? null : curr));
+      }, 2000);
+    } catch {
+      // Clipboard blocked in current context
+    }
+  };
 
   const modeTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const previewRowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
@@ -281,7 +389,7 @@ export default function HoneyBookImportView({
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
       {/* Header & Extraction Playbook */}
       <div className="border-b border-[#CBD5E1] dark:border-[#32323B] pb-6 space-y-5">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -332,6 +440,100 @@ export default function HoneyBookImportView({
               Copy text from a HoneyBook inquiry email or lead card and switch to Raw Text below to extract contacts, @handles, dates, budgets, and venues.
             </p>
           </div>
+        </div>
+
+        {/* Refreshing Source Data from Gmail -> Google Action -> Drive */}
+        <div className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] shadow-[0_6px_20px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#191920] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <RefreshCw size={14} className="text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+              <h2 className="font-display text-sm font-semibold text-[#141416] dark:text-white">
+                Refreshing Source Data (Gmail → Google Action → Drive)
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAppsScriptGuide((prev) => !prev)}
+              className="rounded-md px-2.5 py-1 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:border-[#2563EB] text-[11px] font-medium text-[#374151] dark:text-[#D4D4D8] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <span>{showAppsScriptGuide ? 'Hide Headers & Apps Script' : 'Show Headers & Apps Script'}</span>
+              {showAppsScriptGuide ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+            </button>
+          </div>
+
+          <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="space-y-1">
+              <div className="font-semibold text-[#141416] dark:text-white">
+                1. Run the Gmail → Sheets Action
+              </div>
+              <p className="text-[#6B7280] dark:text-[#A1A1AA] leading-relaxed">
+                Open your Inquiries Google Sheet in Drive (or <span className="font-mono text-[#141416] dark:text-[#E4E4E7]">script.google.com</span>) and run the Gmail sync action. It reads new HoneyBook inquiry emails by <span className="font-mono">messageId</span>, skips existing rows, and appends fresh leads to the <span className="font-semibold text-[#141416] dark:text-white">Inquiries</span> tab.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold text-[#141416] dark:text-white">
+                2. Export &amp; Upload Updated Sheet
+              </div>
+              <p className="text-[#6B7280] dark:text-[#A1A1AA] leading-relaxed">
+                In Google Sheets click <span className="font-medium text-[#141416] dark:text-white">File → Download → .xlsx</span> (or <span className="font-medium text-[#141416] dark:text-white">.csv</span>) and drop it below. Existing rows show <span className="font-medium text-[#141416] dark:text-white">Already in ledger</span> and stay unchecked so your edits, map pins, and gallery covers are never overwritten.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold text-[#141416] dark:text-white">
+                3. Push Updated Catalog to Drive
+              </div>
+              <p className="text-[#6B7280] dark:text-[#A1A1AA] leading-relaxed">
+                Once your new clients are imported, open <span className="font-semibold text-[#141416] dark:text-white">Drive Sync</span> in the top bar and click <span className="font-semibold text-[#141416] dark:text-white">Save to Drive</span> so <span className="font-mono">Client Ledger Catalog.json</span> updates across all devices.
+              </p>
+            </div>
+          </div>
+
+          {showAppsScriptGuide && (
+            <div className="px-5 pb-5 pt-3 border-t border-[#E2E8F0] dark:border-[#2C2C35] space-y-4 bg-[#FAFAFB]/60 dark:bg-[#141418]/70">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#374151] dark:text-[#D4D4D8]">
+                    Expected 17-Column Google Sheet Headers (<span className="font-mono">Inquiries</span> tab)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyText(EXPECTED_HEADERS_CSV, 'headers')}
+                    className="rounded-md px-2.5 py-1 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#1E1E24] hover:border-[#2563EB] text-[11px] font-medium text-[#141416] dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedTarget === 'headers' ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    {copiedTarget === 'headers' ? 'Copied Headers' : 'Copy Headers'}
+                  </button>
+                </div>
+                <pre className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-white dark:bg-[#111115] p-2.5 text-[11px] font-mono text-[#374151] dark:text-[#D4D4D8] overflow-x-auto select-all">
+                  {EXPECTED_HEADERS_CSV}
+                </pre>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#374151] dark:text-[#D4D4D8]">
+                    Starter Google Apps Script Action (<span className="font-mono">Extensions → Apps Script</span> inside your Sheet)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyText(STARTER_APPS_SCRIPT, 'script')}
+                    className="rounded-md px-2.5 py-1 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#1E1E24] hover:border-[#2563EB] text-[11px] font-medium text-[#141416] dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedTarget === 'script' ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    {copiedTarget === 'script' ? 'Copied Apps Script' : 'Copy Apps Script'}
+                  </button>
+                </div>
+                <pre className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-white dark:bg-[#111115] p-3 text-[11px] font-mono text-[#374151] dark:text-[#D4D4D8] overflow-x-auto max-h-56">
+                  {STARTER_APPS_SCRIPT}
+                </pre>
+                <p className="text-[11px] text-[#6B7280] dark:text-[#A1A1AA]">
+                  Tip: In Apps Script, open <span className="font-semibold">Triggers</span> (clock icon) and add a time-driven trigger for <span className="font-mono">syncHoneyBookGmailToSheet</span> (e.g., hourly or daily) so your Drive spreadsheet refreshes automatically in the background.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

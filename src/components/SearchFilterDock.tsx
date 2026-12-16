@@ -42,6 +42,7 @@ interface SearchFilterDockProps {
   onExpandFilters: () => void;
   onResetAllFilters: () => void;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
+  dockRef?: React.RefObject<HTMLDivElement | null>;
   showLocationSort?: boolean;
 }
 
@@ -75,6 +76,7 @@ export default function SearchFilterDock({
   onExpandFilters,
   onResetAllFilters,
   searchInputRef,
+  dockRef,
   showLocationSort = true
 }: SearchFilterDockProps) {
   const statusTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -135,7 +137,7 @@ export default function SearchFilterDock({
     'rounded-md bg-[#F3F4F6] dark:bg-[#1E1E24] border border-[#E2E8F0] dark:border-[#2C2C35] focus:border-[#2563EB] dark:focus:border-[#60A5FA] px-2.5 py-2 text-xs text-[#141416] dark:text-[#F4F4F5] focus:outline-none cursor-pointer truncate';
 
   return (
-    <div className="sticky bottom-0 z-30 -mx-3 sm:mx-0">
+    <div ref={dockRef} className="mt-auto sticky bottom-0 z-30 shrink-0 -mx-3 sm:mx-0">
       <div className="sm:rounded-t-lg border-t sm:border border-b-0 border-[#CBD5E1] dark:border-[#32323B] bg-white/95 dark:bg-[#15151A]/95 backdrop-blur-md shadow-[0_-6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_-8px_24px_rgba(0,0,0,0.5)]">
         {/* Always-visible slim handle bar */}
         <div className="px-3.5 sm:px-4 py-2 flex items-center justify-between gap-2">
