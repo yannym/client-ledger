@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, History, Terminal, Container, ChevronDown, ChevronUp, Copy, Check } from 'lucide-react';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../changelog';
 import { formatDisplayDate } from '../utils/clientSearch';
+import { copyToClipboard } from '../utils/clipboard';
 
 const UPDATE_REBUILD_CMD = `git pull origin main && npm install && npm run build
 npm run dev`;
@@ -40,12 +41,8 @@ export default function VersionHistoryModal({
   const [copiedDockerCmd, setCopiedDockerCmd] = useState(false);
 
   const copyText = async (text: string, onSuccess: () => void) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      onSuccess();
-    } catch {
-      // Clipboard blocked in current context
-    }
+    const ok = await copyToClipboard(text);
+    if (ok) onSuccess();
   };
 
   const handleCopyUpdateCmd = () => {

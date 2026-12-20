@@ -137,28 +137,48 @@ export function useClientListState({
 
   const possibleReferralCount = possibleReferralMap.size;
 
-  const filteredClients = useMemo(() => {
-    const filtered = clients.filter((client) => {
-      if (statusFilter !== 'All' && client.status !== statusFilter) return false;
+  const baseFilteredClients = useMemo(() => {
+    return clients.filter((client) => {
       if (sessionTypeFilter !== 'All' && client.sessionType !== sessionTypeFilter) return false;
       if (tagFilter !== 'All' && !client.tags.includes(tagFilter)) return false;
       if (possibleReferralOnly && !possibleReferralMap.has(client.id)) return false;
       if (!matchesDateFilter(client, dateFilter)) return false;
       return matchesClientQuery(client, searchQuery, searchScope);
     });
-    return sortClients(filtered, sortField);
   }, [
     clients,
-    statusFilter,
     sessionTypeFilter,
     tagFilter,
     possibleReferralOnly,
     possibleReferralMap,
     dateFilter,
     searchQuery,
-    searchScope,
-    sortField
+    searchScope
   ]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<'All' | ClientStatus, number> = {
+      All: baseFilteredClients.length,
+      Inquiry: 0,
+      Booked: 0,
+      Completed: 0,
+      Archived: 0
+    };
+    for (const client of baseFilteredClients) {
+      if (client.status in counts) {
+        counts[client.status] += 1;
+      }
+    }
+    return counts;
+  }, [baseFilteredClients]);
+
+  const filteredClients = useMemo(() => {
+    const filtered =
+      statusFilter === 'All'
+        ? baseFilteredClients
+        : baseFilteredClients.filter((client) => client.status === statusFilter);
+    return sortClients(filtered, sortField);
+  }, [baseFilteredClients, statusFilter, sortField]);
 
   const recomputeAutoTableHeight = useCallback(() => {
     if (hasCustomTableHeight || typeof window === 'undefined') return;
@@ -286,6 +306,29 @@ export function useClientListState({
       null,
     [clients, selectedClientId, filteredClients]
   );
+
+  const selectedFilteredIndex = useMemo(
+    () => (selectedClient ? filteredClients.findIndex((c) => c.id === selectedClient.id) : -1),
+    [filteredClients, selectedClient]
+  );
+
+  const handleSelectPrevClient = useCallback(() => {
+    if (filteredClients.length < 2) return;
+    const prevIdx =
+      selectedFilteredIndex > 0 ? selectedFilteredIndex - 1 : filteredClients.length - 1;
+    const prevClient = filteredClients[prevIdx];
+    if (prevClient) onSelectClient(prevClient.id);
+  }, [filteredClients, selectedFilteredIndex, onSelectClient]);
+
+  const handleSelectNextClient = useCallback(() => {
+    if (filteredClients.length < 2) return;
+    const nextIdx =
+      selectedFilteredIndex >= 0 && selectedFilteredIndex < filteredClients.length - 1
+        ? selectedFilteredIndex + 1
+        : 0;
+    const nextClient = filteredClients[nextIdx];
+    if (nextClient) onSelectClient(nextClient.id);
+  }, [filteredClients, selectedFilteredIndex, onSelectClient]);
 
   useEffect(() => {
     if (mobileDetailOpen && (!selectedClient || clients.length === 0)) {
@@ -477,10 +520,14 @@ export function useClientListState({
     availableSessionTypes,
     availableTags,
     availableYears,
+    statusCounts,
     filteredClients,
     checkedClients,
     allVisibleChecked,
     selectedClient,
+    selectedFilteredIndex,
+    handleSelectPrevClient,
+    handleSelectNextClient,
     handleToggleCheck,
     handleSelectAllVisible,
     handleToggleSelectAllVisible,

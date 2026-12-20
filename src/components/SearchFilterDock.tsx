@@ -26,6 +26,7 @@ interface SearchFilterDockProps {
   availableYears: string[];
   statusFilter: 'All' | ClientStatus;
   onStatusFilterChange: (status: 'All' | ClientStatus) => void;
+  statusCounts?: Record<'All' | ClientStatus, number>;
   sessionTypeFilter: string;
   onSessionTypeFilterChange: (type: string) => void;
   availableSessionTypes: string[];
@@ -60,6 +61,7 @@ export default function SearchFilterDock({
   availableYears,
   statusFilter,
   onStatusFilterChange,
+  statusCounts,
   sessionTypeFilter,
   onSessionTypeFilterChange,
   availableSessionTypes,
@@ -438,6 +440,7 @@ export default function SearchFilterDock({
               >
                 {STATUS_TABS.map((tab, idx) => {
                   const active = statusFilter === tab;
+                  const count = statusCounts?.[tab];
                   return (
                     <button
                       key={tab}
@@ -449,13 +452,24 @@ export default function SearchFilterDock({
                       aria-selected={active}
                       onClick={() => onStatusFilterChange(tab)}
                       onKeyDown={(e) => handleStatusTabKeyDown(e, idx)}
-                      className={`pb-1 pt-0.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
+                      className={`pb-1 pt-0.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 inline-flex items-center gap-1.5 ${
                         active
                           ? 'text-[#141416] dark:text-white border-[#2563EB] dark:border-[#60A5FA]'
                           : 'text-[#6B7280] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white border-transparent'
                       }`}
                     >
-                      {tab}
+                      <span>{tab}</span>
+                      {typeof count === 'number' && (
+                        <span
+                          className={`font-mono tabular-nums text-[10px] ${
+                            active
+                              ? 'text-[#2563EB] dark:text-[#60A5FA]'
+                              : 'text-[#9CA3AF] dark:text-[#71717A]'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.13',
+    date: '2026-12-20',
+    title: 'Quick Client Actions, Live Status Counts & Code Cleanup',
+    changes: [
+      'Added inline status switching, Previous / Next client stepping controls (with position counter), clickable #tag filter chips, and one-click Copy buttons for phone, email, Instagram handle, and inquiry notes directly inside the client details card.',
+      'Added live matching counts inside the Search & Filter status tabs, made the Clients summary counts (total, inquiries, booked, mapped) clickable quick-filters / Map shortcut, and disabled Export CSV when zero rows match.',
+      'Extracted a shared clipboard helper with plain-HTTP fallback (so copy buttons work on local NAS URLs too), consolidated duplicate staged image loaders inside ClientDetailPanel, removed a redundant Fragment wrapper, and cleaned up delete-dialog keyboard effect dependencies.'
+    ]
+  },
+  {
     version: '1.8.12',
     date: '2026-12-20',
     title: 'NAS Docker & Compose Setup (Port 6464)',

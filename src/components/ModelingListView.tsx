@@ -110,10 +110,14 @@ export default function ModelingListView({
     availableSessionTypes,
     availableTags,
     availableYears,
+    statusCounts,
     filteredClients,
     checkedClients,
     allVisibleChecked,
     selectedClient,
+    selectedFilteredIndex,
+    handleSelectPrevClient,
+    handleSelectNextClient,
     handleToggleCheck,
     handleSelectAllVisible,
     handleToggleSelectAllVisible,
@@ -151,6 +155,17 @@ export default function ModelingListView({
 
   const handleExportClientsCSV = (listToExport: ClientRecord[]) => {
     downloadClientsCSV(listToExport, 'client-ledger-modeling-list');
+  };
+
+  const positionLabel =
+    filteredClients.length > 0 && selectedFilteredIndex >= 0
+      ? `${selectedFilteredIndex + 1}/${filteredClients.length}`
+      : undefined;
+
+  const handleFilterByTag = (tag: string) => {
+    setTagFilter((prev) => (prev === tag ? 'All' : tag));
+    setFiltersExpanded(true);
+    setMobileDetailOpen(false);
   };
 
   return (
@@ -194,8 +209,14 @@ export default function ModelingListView({
           </button>
           <button
             type="button"
+            disabled={filteredClients.length === 0}
+            title={
+              filteredClients.length === 0
+                ? 'No matching couples to export'
+                : `Export ${filteredClients.length} matching couple${filteredClients.length === 1 ? '' : 's'} to CSV`
+            }
             onClick={() => handleExportClientsCSV(filteredClients)}
-            className="rounded-md px-2.5 py-1.5 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:bg-[#F3F4F6] dark:hover:bg-[#1E1E24] text-xs font-medium text-[#374151] dark:text-[#E4E4E7] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+            className="rounded-md px-2.5 py-1.5 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:bg-[#F3F4F6] dark:hover:bg-[#1E1E24] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium text-[#374151] dark:text-[#E4E4E7] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
           >
             <Download size={13} />
             Export
@@ -213,6 +234,10 @@ export default function ModelingListView({
             onViewOnMap={onViewOnMap}
             onUpdateClientFields={onUpdateClientFields}
             onNotify={onNotify}
+            onFilterByTag={handleFilterByTag}
+            onSelectPrev={filteredClients.length > 1 ? handleSelectPrevClient : undefined}
+            onSelectNext={filteredClients.length > 1 ? handleSelectNextClient : undefined}
+            positionLabel={positionLabel}
             isModelingView={true}
             heightPx={detailHeight}
           />
@@ -598,6 +623,7 @@ export default function ModelingListView({
         availableYears={availableYears}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
+        statusCounts={statusCounts}
         sessionTypeFilter={sessionTypeFilter}
         onSessionTypeFilterChange={setSessionTypeFilter}
         availableSessionTypes={availableSessionTypes}
@@ -654,6 +680,10 @@ export default function ModelingListView({
               }}
               onUpdateClientFields={onUpdateClientFields}
               onNotify={onNotify}
+              onFilterByTag={handleFilterByTag}
+              onSelectPrev={filteredClients.length > 1 ? handleSelectPrevClient : undefined}
+              onSelectNext={filteredClients.length > 1 ? handleSelectNextClient : undefined}
+              positionLabel={positionLabel}
               isModelingView={true}
             />
           </div>

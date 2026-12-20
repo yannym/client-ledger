@@ -12,6 +12,7 @@ import {
   parseSpreadsheetWorkbook,
   WorkbookSheetData
 } from '../utils/honeybookParser';
+import { copyToClipboard } from '../utils/clipboard';
 import ResizeHandle from './ResizeHandle';
 import {
   Upload,
@@ -170,14 +171,12 @@ export default function HoneyBookImportView({
   const [copiedTarget, setCopiedTarget] = useState<'headers' | 'script' | null>(null);
 
   const handleCopyText = async (text: string, target: 'headers' | 'script') => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       setCopiedTarget(target);
       window.setTimeout(() => {
         setCopiedTarget((curr) => (curr === target ? null : curr));
       }, 2000);
-    } catch {
-      // Clipboard blocked in current context
     }
   };
 

@@ -1,4 +1,4 @@
-# Client Ledger (v1.8.12)
+# Client Ledger (v1.8.13)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, universal interface scaling, and cross-device Google Drive catalog sync.
 
@@ -52,6 +52,11 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 3. **Sync to Google Drive:** Open **Drive Sync** in the top bar and click **Save to Drive** so `Client Ledger Catalog.json` updates across all devices.
 
 ## Changelog
+
+### v1.8.13 — 2026-12-20 (Quick Client Actions, Live Status Counts & Code Cleanup)
+- Added inline status switching, **Previous / Next** client buttons with position indicator, clickable `#tag` filter chips, and one-click Copy buttons for phone, email, Instagram handle, and inquiry notes right inside the client details card.
+- Added live matching counts inside the Search & Filter status tabs, made the **Clients** summary counts (`total`, `inquiries`, `booked`, `mapped`) clickable quick-filters / Map shortcut, and guarded **Export** when no clients match.
+- Shared clipboard helper with plain-HTTP fallback for NAS LAN access, consolidated duplicate staged image retry components, and cleaned up delete-dialog effect dependencies.
 
 ### v1.8.12 — 2026-12-20 (NAS Docker & Compose Setup)
 - Added a multi-stage `Dockerfile`, `.dockerignore`, and `docker-compose.yml` to build directly from `https://github.com/yannym/client-ledger.git#main` and host on port `6464`.

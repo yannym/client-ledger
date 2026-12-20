@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClientRecord } from '../types';
+import { ClientRecord, ClientStatus } from '../types';
 import { formatDisplayDate, isPotentialModelCouple, MODEL_COUPLE_TAG } from '../utils/clientSearch';
+import { copyToClipboard } from '../utils/clipboard';
 import {
   cleanInstagramHandle,
   fetchGalleryPreview,
@@ -27,10 +28,15 @@ import {
   RefreshCw,
   Sparkles,
   Check,
+  Copy,
+  ChevronLeft,
+  ChevronRight,
   ImageDown,
   Maximize2,
   X
 } from 'lucide-react';
+
+const STATUS_OPTIONS: ClientStatus[] = ['Inquiry', 'Booked', 'Completed', 'Archived'];
 
 interface ClientDetailPanelProps {
   client: ClientRecord | null;
@@ -39,6 +45,10 @@ interface ClientDetailPanelProps {
   onViewOnMap: (client: ClientRecord) => void;
   onUpdateClientFields?: (id: string, updates: Partial<ClientRecord>) => void;
   onNotify?: (message: string) => void;
+  onFilterByTag?: (tag: string) => void;
+  onSelectPrev?: () => void;
+  onSelectNext?: () => void;
+  positionLabel?: string;
   isModelingView?: boolean;
   heightPx?: number;
 }
@@ -48,61 +58,28 @@ const attemptedInstagramSessions = new Set<string>();
 const attemptedInstagramErrorHeals = new Set<string>();
 const attemptedGallerySessions = new Set<string>();
 
-function InstagramImg({
-  src,
-  alt,
-  className,
-  onPermanentFail
-}: {
+interface StagedImgProps {
   src: string;
   alt: string;
   className?: string;
+  resolver: (rawUrl: string, stage: number) => string;
   onPermanentFail?: () => void;
-}) {
-  const [stage, setStage] = useState(0);
-
-  useEffect(() => {
-    setStage(0);
-  }, [src]);
-
-  const resolved = resolveInstagramImageSrc(src, stage);
-  if (!resolved) return null;
-
-  return (
-    <img
-      src={resolved}
-      alt={alt}
-      referrerPolicy="no-referrer"
-      onError={() => {
-        if (stage < 2) {
-          setStage((s) => s + 1);
-        } else {
-          onPermanentFail?.();
-        }
-      }}
-      className={className}
-    />
-  );
 }
 
-function PinterestImg({
+const StagedImg: React.FC<StagedImgProps> = ({
   src,
   alt,
   className,
+  resolver,
   onPermanentFail
-}: {
-  src: string;
-  alt: string;
-  className?: string;
-  onPermanentFail?: () => void;
-}) {
+}) => {
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
     setStage(0);
   }, [src]);
 
-  const resolved = resolvePinterestImageSrc(src, stage);
+  const resolved = resolver(src, stage);
   if (!resolved) return null;
 
   return (
@@ -136,6 +113,10 @@ export default function ClientDetailPanel({
   onViewOnMap,
   onUpdateClientFields,
   onNotify,
+  onFilterByTag,
+  onSelectPrev,
+  onSelectNext,
+  positionLabel,
   isModelingView = false,
   heightPx
 }: ClientDetailPanelProps) {
@@ -155,12 +136,24 @@ export default function ClientDetailPanel({
   const [failedIgUrls, setFailedIgUrls] = useState<Set<string>>(() => new Set());
 
   const [isExportingCard, setIsExportingCard] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const [modelingConcept, setModelingConcept] = useState('');
   const [modelingLocation, setModelingLocation] = useState('');
   const [modelingPricing, setModelingPricing] = useState('');
   const [modelingNotes, setModelingNotes] = useState('');
   const [planSavedFlash, setPlanSavedFlash] = useState(false);
+
+  const handleCopyField = async (value: string, key: string, label: string) => {
+    const ok = await copyToClipboard(value);
+    if (ok) {
+      setCopiedField(key);
+      onNotify?.(`Copied ${label}.`);
+      window.setTimeout(() => {
+        setCopiedField((curr) => (curr === key ? null : curr));
+      }, 1800);
+    }
+  };
 
   useEffect(() => {
     setPinterestErrorMsg('');
@@ -756,6 +749,33 @@ export default function ClientDetailPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0 pt-1 sm:pt-0">
+            {onSelectPrev && onSelectNext && (
+              <div className="inline-flex items-center rounded-md bg-black/30 border border-white/15 backdrop-blur-xs overflow-hidden">
+                <button
+                  type="button"
+                  onClick={onSelectPrev}
+                  aria-label="Previous client"
+                  title="Previous client (↑)"
+                  className="px-2 py-1.5 text-white hover:bg-black/40 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+                {positionLabel && (
+                  <span className="px-1.5 text-[11px] font-mono tabular-nums text-white/85 select-none">
+                    {positionLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={onSelectNext}
+                  aria-label="Next client"
+                  title="Next client (↓)"
+                  className="px-2 py-1.5 text-white hover:bg-black/40 transition-colors cursor-pointer"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            )}
             <button
               type="button"
               disabled={isExportingCard}
@@ -809,9 +829,10 @@ export default function ClientDetailPanel({
                 className="w-full h-full object-cover"
               />
             ) : hasIgAvatar && client.instagramAvatarUrl ? (
-              <InstagramImg
+              <StagedImg
                 src={client.instagramAvatarUrl}
                 alt={client.name}
+                resolver={resolveInstagramImageSrc}
                 onPermanentFail={() => handleIgImageError(client.instagramAvatarUrl!)}
                 className="w-full h-full object-cover"
               />
@@ -834,7 +855,28 @@ export default function ClientDetailPanel({
             <span aria-hidden="true" className="text-[#9CA3AF]">
               ·
             </span>
-            <span className={`font-semibold ${statusTextClass}`}>{client.status}</span>
+            {onUpdateClientFields ? (
+              <select
+                aria-label={`Change status for ${client.name}`}
+                value={client.status}
+                onChange={(e) => {
+                  const nextStatus = e.target.value as ClientStatus;
+                  if (nextStatus !== client.status) {
+                    onUpdateClientFields(client.id, { status: nextStatus });
+                    onNotify?.(`Moved ${client.name} to ${nextStatus}.`);
+                  }
+                }}
+                className={`bg-transparent font-semibold cursor-pointer focus:outline-none hover:underline ${statusTextClass}`}
+              >
+                {STATUS_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt} className="bg-white dark:bg-[#15151A] text-[#141416] dark:text-white font-medium">
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className={`font-semibold ${statusTextClass}`}>{client.status}</span>
+            )}
             <span aria-hidden="true" className="text-[#9CA3AF]">
               ·
             </span>
@@ -912,53 +954,86 @@ export default function ClientDetailPanel({
             Contact &amp; Location
           </div>
           <dl className="space-y-2">
-            <div className="grid grid-cols-[74px_1fr] gap-2 items-center">
+            <div className="grid grid-cols-[74px_1fr] gap-2 items-center group/copy">
               <dt className="text-[#6B7280] dark:text-[#A1A1AA]">Phone</dt>
-              <dd className="font-mono tabular-nums text-[#141416] dark:text-[#F4F4F5] truncate">
+              <dd className="font-mono tabular-nums text-[#141416] dark:text-[#F4F4F5] flex items-center gap-1.5 min-w-0">
                 {client.phone ? (
-                  <a
-                    href={`tel:${client.phone}`}
-                    className="hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <Phone size={11} className="text-[#6B7280] shrink-0" />
-                    {client.phone}
-                  </a>
+                  <>
+                    <a
+                      href={`tel:${client.phone}`}
+                      className="hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors inline-flex items-center gap-1.5 truncate"
+                    >
+                      <Phone size={11} className="text-[#6B7280] shrink-0" />
+                      {client.phone}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyField(client.phone, 'phone', 'phone number')}
+                      aria-label="Copy phone number"
+                      title="Copy phone number"
+                      className="p-0.5 rounded text-[#9CA3AF] hover:text-[#2563EB] dark:hover:text-[#60A5FA] opacity-70 sm:opacity-0 sm:group-hover/copy:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0"
+                    >
+                      {copiedField === 'phone' ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    </button>
+                  </>
                 ) : (
                   <span className="text-[#9CA3AF] dark:text-[#52525B]">—</span>
                 )}
               </dd>
             </div>
 
-            <div className="grid grid-cols-[74px_1fr] gap-2 items-center">
+            <div className="grid grid-cols-[74px_1fr] gap-2 items-center group/copy">
               <dt className="text-[#6B7280] dark:text-[#A1A1AA]">Email</dt>
-              <dd className="text-[#141416] dark:text-[#F4F4F5] break-all">
+              <dd className="text-[#141416] dark:text-[#F4F4F5] flex items-center gap-1.5 min-w-0">
                 {client.email ? (
-                  <a
-                    href={`mailto:${client.email}`}
-                    className="hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <Mail size={11} className="text-[#6B7280] shrink-0" />
-                    {client.email}
-                  </a>
+                  <>
+                    <a
+                      href={`mailto:${client.email}`}
+                      className="hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors inline-flex items-center gap-1.5 break-all min-w-0"
+                    >
+                      <Mail size={11} className="text-[#6B7280] shrink-0" />
+                      <span className="truncate">{client.email}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyField(client.email, 'email', 'email address')}
+                      aria-label="Copy email address"
+                      title="Copy email address"
+                      className="p-0.5 rounded text-[#9CA3AF] hover:text-[#2563EB] dark:hover:text-[#60A5FA] opacity-70 sm:opacity-0 sm:group-hover/copy:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0"
+                    >
+                      {copiedField === 'email' ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    </button>
+                  </>
                 ) : (
                   <span className="text-[#9CA3AF] dark:text-[#52525B]">—</span>
                 )}
               </dd>
             </div>
 
-            <div className="grid grid-cols-[74px_1fr] gap-2 items-center">
+            <div className="grid grid-cols-[74px_1fr] gap-2 items-center group/copy">
               <dt className="text-[#6B7280] dark:text-[#A1A1AA]">Instagram</dt>
-              <dd className="font-mono text-[#141416] dark:text-[#F4F4F5] truncate">
+              <dd className="font-mono text-[#141416] dark:text-[#F4F4F5] flex items-center gap-1.5 min-w-0">
                 {cleanIgHandle ? (
-                  <a
-                    href={`https://instagram.com/${cleanIgHandle}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#2563EB] dark:text-[#60A5FA] hover:underline inline-flex items-center gap-1"
-                  >
-                    @{cleanIgHandle}
-                    <ExternalLink size={10} />
-                  </a>
+                  <>
+                    <a
+                      href={`https://instagram.com/${cleanIgHandle}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#2563EB] dark:text-[#60A5FA] hover:underline inline-flex items-center gap-1 truncate"
+                    >
+                      @{cleanIgHandle}
+                      <ExternalLink size={10} />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyField(`@${cleanIgHandle}`, 'ig', `@${cleanIgHandle}`)}
+                      aria-label="Copy Instagram handle"
+                      title="Copy Instagram handle"
+                      className="p-0.5 rounded text-[#9CA3AF] hover:text-[#2563EB] dark:hover:text-[#60A5FA] opacity-70 sm:opacity-0 sm:group-hover/copy:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0"
+                    >
+                      {copiedField === 'ig' ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    </button>
+                  </>
                 ) : (
                   <span className="text-[#9CA3AF] dark:text-[#52525B]">—</span>
                 )}
@@ -1029,9 +1104,10 @@ export default function ClientDetailPanel({
                 <div className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#191920] p-2.5">
                   <div className="flex items-center gap-2.5">
                     {hasIgAvatar && client.instagramAvatarUrl ? (
-                      <InstagramImg
+                      <StagedImg
                         src={client.instagramAvatarUrl}
                         alt={`@${validIgHandle}`}
+                        resolver={resolveInstagramImageSrc}
                         onPermanentFail={() => handleIgImageError(client.instagramAvatarUrl!)}
                         className="w-11 h-11 rounded-full object-cover border border-[#CBD5E1] dark:border-[#3F3F46] shrink-0"
                       />
@@ -1193,11 +1269,29 @@ export default function ClientDetailPanel({
           </div>
 
           <div className="pt-0.5 space-y-1.5">
-            <div>
-              <span className="text-[11px] text-[#6B7280] dark:text-[#A1A1AA]">Tags: </span>
-              <span className="text-[#374151] dark:text-[#D4D4D8]">
-                {client.tags.length > 0 ? client.tags.map((t) => `#${t}`).join(' · ') : 'None'}
-              </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-[#6B7280] dark:text-[#A1A1AA]">Tags:</span>
+              {client.tags.length > 0 ? (
+                client.tags.map((t) =>
+                  onFilterByTag ? (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => onFilterByTag(t)}
+                      title={`Filter list by #${t}`}
+                      className="text-[11px] text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                    >
+                      #{t}
+                    </button>
+                  ) : (
+                    <span key={t} className="text-[11px] text-[#374151] dark:text-[#D4D4D8]">
+                      #{t}
+                    </span>
+                  )
+                )
+              ) : (
+                <span className="text-[11px] text-[#9CA3AF] dark:text-[#52525B]">None</span>
+              )}
             </div>
             {client.whatStoodOut && (
               <div>
@@ -1262,46 +1356,50 @@ export default function ClientDetailPanel({
                   className="block w-full h-full cursor-pointer text-left"
                 >
                   {pinterestImages.length === 1 ? (
-                    <PinterestImg
+                    <StagedImg
                       src={pinterestImages[0]}
                       alt={client.pinterestTitle || `${client.name} Pinterest aesthetic`}
+                      resolver={resolvePinterestImageSrc}
                       onPermanentFail={() => handlePinImageError(pinterestImages[0])}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                   ) : pinterestImages.length === 2 ? (
                     <div className="grid grid-cols-2 gap-0.5 w-full h-full">
                       {pinterestImages.slice(0, 2).map((imgUrl, idx) => (
-                        <React.Fragment key={imgUrl}>
-                          <PinterestImg
-                            src={imgUrl}
-                            alt={
-                              client.pinterestTitle
-                                ? `${client.pinterestTitle} pin ${idx + 1}`
-                                : `Pinterest pin ${idx + 1}`
-                            }
-                            onPermanentFail={() => handlePinImageError(imgUrl)}
-                            className="w-full h-full object-cover"
-                          />
-                        </React.Fragment>
+                        <StagedImg
+                          key={imgUrl}
+                          src={imgUrl}
+                          alt={
+                            client.pinterestTitle
+                              ? `${client.pinterestTitle} pin ${idx + 1}`
+                              : `Pinterest pin ${idx + 1}`
+                          }
+                          resolver={resolvePinterestImageSrc}
+                          onPermanentFail={() => handlePinImageError(imgUrl)}
+                          className="w-full h-full object-cover"
+                        />
                       ))}
                     </div>
                   ) : (
                     <div className="grid grid-cols-3 grid-rows-2 gap-0.5 w-full h-full">
-                      <PinterestImg
+                      <StagedImg
                         src={pinterestImages[0]}
                         alt={client.pinterestTitle || 'Pinterest board featured pin'}
+                        resolver={resolvePinterestImageSrc}
                         onPermanentFail={() => handlePinImageError(pinterestImages[0])}
                         className="col-span-2 row-span-2 w-full h-full object-cover"
                       />
-                      <PinterestImg
+                      <StagedImg
                         src={pinterestImages[1]}
                         alt="Pinterest board pin 2"
+                        resolver={resolvePinterestImageSrc}
                         onPermanentFail={() => handlePinImageError(pinterestImages[1])}
                         className="col-span-1 row-span-1 w-full h-full object-cover"
                       />
-                      <PinterestImg
+                      <StagedImg
                         src={pinterestImages[2]}
                         alt="Pinterest board pin 3"
+                        resolver={resolvePinterestImageSrc}
                         onPermanentFail={() => handlePinImageError(pinterestImages[2])}
                         className="col-span-1 row-span-1 w-full h-full object-cover"
                       />
@@ -1466,14 +1564,26 @@ export default function ClientDetailPanel({
           <div
             className={`${colSpanClass} p-4 flex flex-col lg:h-full lg:min-h-0 overflow-hidden bg-[#FAFAFB] dark:bg-[#111116]`}
           >
-            <div className="flex items-center justify-between mb-2 shrink-0">
+            <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
               <span className="text-[11px] font-semibold text-[#6B7280] dark:text-[#A1A1AA]">
                 Inquiry Message &amp; Notes
               </span>
               {client.notes && (
-                <span className="text-[11px] font-mono tabular-nums text-[#9CA3AF] dark:text-[#71717A]">
-                  {client.notes.length} chars
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono tabular-nums text-[#9CA3AF] dark:text-[#71717A]">
+                    {client.notes.length} chars
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyField(client.notes, 'notes', 'inquiry notes')}
+                    aria-label="Copy inquiry notes"
+                    title="Copy inquiry notes"
+                    className="text-[11px] font-medium text-[#6B7280] hover:text-[#2563EB] dark:text-[#A1A1AA] dark:hover:text-[#60A5FA] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedField === 'notes' ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    {copiedField === 'notes' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
               )}
             </div>
             <div
@@ -1535,21 +1645,22 @@ export default function ClientDetailPanel({
             </div>
             <div className="p-4 overflow-y-auto bg-[#F3F4F6] dark:bg-[#0D0D11]">
               {pinterestImages.length === 1 ? (
-                <PinterestImg
+                <StagedImg
                   src={pinterestImages[0]}
                   alt={client.pinterestTitle || 'Pinterest board aesthetic'}
+                  resolver={resolvePinterestImageSrc}
                   className="w-full max-h-[72vh] object-contain mx-auto rounded-md"
                 />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {pinterestImages.map((imgUrl, idx) => (
-                    <React.Fragment key={imgUrl}>
-                      <PinterestImg
-                        src={imgUrl}
-                        alt={`Pinterest aesthetic preview ${idx + 1}`}
-                        className="w-full h-72 object-cover rounded-md border border-[#CBD5E1] dark:border-[#2C2C35]"
-                      />
-                    </React.Fragment>
+                    <StagedImg
+                      key={imgUrl}
+                      src={imgUrl}
+                      alt={`Pinterest aesthetic preview ${idx + 1}`}
+                      resolver={resolvePinterestImageSrc}
+                      className="w-full h-72 object-cover rounded-md border border-[#CBD5E1] dark:border-[#2C2C35]"
+                    />
                   ))}
                 </div>
               )}

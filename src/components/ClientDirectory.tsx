@@ -32,6 +32,7 @@ interface ClientDirectoryProps {
   onBulkDeleteClients: (ids: string[]) => void;
   onUpdateClientFields: (id: string, updates: Partial<ClientRecord>) => void;
   onViewOnMap: (client: ClientRecord) => void;
+  onOpenMap?: () => void;
   onNotify?: (message: string) => void;
   onOpenAddModal: () => void;
   onOpenImport: () => void;
@@ -55,6 +56,7 @@ export default function ClientDirectory({
   onBulkDeleteClients,
   onUpdateClientFields,
   onViewOnMap,
+  onOpenMap,
   onNotify,
   onOpenAddModal,
   onOpenImport
@@ -97,10 +99,14 @@ export default function ClientDirectory({
     availableSessionTypes,
     availableTags,
     availableYears,
+    statusCounts,
     filteredClients,
     checkedClients,
     allVisibleChecked,
     selectedClient,
+    selectedFilteredIndex,
+    handleSelectPrevClient,
+    handleSelectNextClient,
     handleToggleCheck,
     handleSelectAllVisible,
     handleToggleSelectAllVisible,
@@ -133,6 +139,17 @@ export default function ClientDirectory({
     downloadClientsCSV(listToExport, 'client-ledger');
   };
 
+  const positionLabel =
+    filteredClients.length > 0 && selectedFilteredIndex >= 0
+      ? `${selectedFilteredIndex + 1}/${filteredClients.length}`
+      : undefined;
+
+  const handleFilterByTag = (tag: string) => {
+    setTagFilter((prev) => (prev === tag ? 'All' : tag));
+    setFiltersExpanded(true);
+    setMobileDetailOpen(false);
+  };
+
   return (
     <div className="w-full flex-1 flex flex-col max-w-[1440px] mx-auto px-3 sm:px-6 pt-3 sm:pt-5 space-y-3 sm:space-y-4">
       {/* Slim Single-Line Summary Header */}
@@ -142,21 +159,51 @@ export default function ClientDirectory({
             Clients
           </span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono tabular-nums text-[#141416] dark:text-[#E4E4E7]">
+          <button
+            type="button"
+            onClick={() => setStatusFilter('All')}
+            title="Show all clients"
+            className="font-mono tabular-nums text-[#141416] dark:text-[#E4E4E7] hover:underline cursor-pointer"
+          >
             {stats.total} total
-          </span>
+          </button>
           <span aria-hidden="true">·</span>
-          <span className="font-mono tabular-nums text-[#DC2626] dark:text-[#F87171]">
+          <button
+            type="button"
+            onClick={() => setStatusFilter((prev) => (prev === 'Inquiry' ? 'All' : 'Inquiry'))}
+            title="Filter Inquiries"
+            className={`font-mono tabular-nums text-[#DC2626] dark:text-[#F87171] hover:underline cursor-pointer ${
+              statusFilter === 'Inquiry' ? 'underline font-semibold' : ''
+            }`}
+          >
             {stats.inquiries} inquiries
-          </span>
+          </button>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
-          <span className="hidden sm:inline font-mono tabular-nums text-[#2563EB] dark:text-[#60A5FA]">
+          <button
+            type="button"
+            onClick={() => setStatusFilter((prev) => (prev === 'Booked' ? 'All' : 'Booked'))}
+            title="Filter Booked clients"
+            className={`hidden sm:inline font-mono tabular-nums text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer ${
+              statusFilter === 'Booked' ? 'underline font-semibold' : ''
+            }`}
+          >
             {stats.booked} booked
-          </span>
+          </button>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
-          <span className="hidden sm:inline font-mono tabular-nums">
-            {stats.mapped} mapped
-          </span>
+          {onOpenMap ? (
+            <button
+              type="button"
+              onClick={onOpenMap}
+              title="Open Client Map"
+              className="hidden sm:inline font-mono tabular-nums hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:underline cursor-pointer"
+            >
+              {stats.mapped} mapped
+            </button>
+          ) : (
+            <span className="hidden sm:inline font-mono tabular-nums">
+              {stats.mapped} mapped
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -170,8 +217,14 @@ export default function ClientDirectory({
           </button>
           <button
             type="button"
+            disabled={filteredClients.length === 0}
+            title={
+              filteredClients.length === 0
+                ? 'No matching clients to export'
+                : `Export ${filteredClients.length} matching client${filteredClients.length === 1 ? '' : 's'} to CSV`
+            }
             onClick={() => handleExportClientsCSV(filteredClients)}
-            className="rounded-md px-2.5 py-1.5 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:bg-[#F3F4F6] dark:hover:bg-[#1E1E24] text-xs font-medium text-[#374151] dark:text-[#E4E4E7] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+            className="rounded-md px-2.5 py-1.5 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:bg-[#F3F4F6] dark:hover:bg-[#1E1E24] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium text-[#374151] dark:text-[#E4E4E7] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
           >
             <Download size={13} />
             Export
@@ -189,6 +242,10 @@ export default function ClientDirectory({
               onViewOnMap={onViewOnMap}
               onUpdateClientFields={onUpdateClientFields}
               onNotify={onNotify}
+              onFilterByTag={handleFilterByTag}
+              onSelectPrev={filteredClients.length > 1 ? handleSelectPrevClient : undefined}
+              onSelectNext={filteredClients.length > 1 ? handleSelectNextClient : undefined}
+              positionLabel={positionLabel}
               heightPx={detailHeight}
             />
             <ResizeHandle
@@ -634,6 +691,7 @@ export default function ClientDirectory({
         availableYears={availableYears}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
+        statusCounts={statusCounts}
         sessionTypeFilter={sessionTypeFilter}
         onSessionTypeFilterChange={setSessionTypeFilter}
         availableSessionTypes={availableSessionTypes}
@@ -690,6 +748,10 @@ export default function ClientDirectory({
               }}
               onUpdateClientFields={onUpdateClientFields}
               onNotify={onNotify}
+              onFilterByTag={handleFilterByTag}
+              onSelectPrev={filteredClients.length > 1 ? handleSelectPrevClient : undefined}
+              onSelectNext={filteredClients.length > 1 ? handleSelectNextClient : undefined}
+              positionLabel={positionLabel}
             />
           </div>
         </div>

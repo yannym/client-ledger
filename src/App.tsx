@@ -744,25 +744,17 @@ export default function App() {
     Boolean(pendingDeleteClient) ||
     pendingBulkDeleteClients.length > 0;
 
-  const activeDeleteDialog = pendingDeleteClient
-    ? {
-        confirmBtnRef: confirmDeleteBtnRef,
-        cancelBtnRef: cancelDeleteBtnRef,
-        onCancel: () => setPendingDeleteId(null),
-        onConfirm: handleConfirmDelete
-      }
-    : pendingBulkDeleteClients.length > 0
-      ? {
-          confirmBtnRef: confirmBulkDeleteBtnRef,
-          cancelBtnRef: cancelBulkDeleteBtnRef,
-          onCancel: () => setPendingBulkDeleteIds(null),
-          onConfirm: handleConfirmBulkDelete
-        }
-      : null;
+  const hasPendingSingleDelete = Boolean(pendingDeleteClient);
+  const hasPendingBulkDelete = pendingBulkDeleteClients.length > 0;
 
   useEffect(() => {
-    if (!activeDeleteDialog) return;
-    const { confirmBtnRef, cancelBtnRef, onCancel, onConfirm } = activeDeleteDialog;
+    if (!hasPendingSingleDelete && !hasPendingBulkDelete) return;
+    const confirmBtnRef = hasPendingSingleDelete ? confirmDeleteBtnRef : confirmBulkDeleteBtnRef;
+    const cancelBtnRef = hasPendingSingleDelete ? cancelDeleteBtnRef : cancelBulkDeleteBtnRef;
+    const onCancel = hasPendingSingleDelete
+      ? () => setPendingDeleteId(null)
+      : () => setPendingBulkDeleteIds(null);
+    const onConfirm = hasPendingSingleDelete ? handleConfirmDelete : handleConfirmBulkDelete;
 
     const timer = window.setTimeout(() => {
       confirmBtnRef.current?.focus();
@@ -793,7 +785,7 @@ export default function App() {
       window.clearTimeout(timer);
       window.removeEventListener('keydown', handleDialogKeyDown);
     };
-  }, [Boolean(pendingDeleteClient), pendingBulkDeleteClients.length, handleConfirmDelete, handleConfirmBulkDelete]);
+  }, [hasPendingSingleDelete, hasPendingBulkDelete, handleConfirmDelete, handleConfirmBulkDelete]);
 
   const handleNavTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
     if (e.key === 'ArrowRight') {
@@ -1007,6 +999,7 @@ export default function App() {
               onBulkDeleteClients={(ids) => setPendingBulkDeleteIds(ids)}
               onUpdateClientFields={handleUpdateClientFields}
               onViewOnMap={handleViewOnMap}
+              onOpenMap={() => setActiveView('map')}
               onNotify={showToast}
               onOpenAddModal={() => {
                 setClientToEdit(null);
