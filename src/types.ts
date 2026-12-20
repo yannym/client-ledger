@@ -66,7 +66,8 @@ export type SearchScope =
   | 'location'
   | 'notes'
   | 'tags'
-  | 'instagram';
+  | 'instagram'
+  | 'profile';
 
 export type DateFieldTarget = 'dateInquired' | 'sessionDate';
 

@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+coverage
+.git
+.github
+.aistudio
+.gmp_cache
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+bun.lock

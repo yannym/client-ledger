@@ -1,10 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { X, History, Terminal, ChevronDown, ChevronUp, Copy, Check } from 'lucide-react';
+import { X, History, Terminal, Container, ChevronDown, ChevronUp, Copy, Check } from 'lucide-react';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../changelog';
 import { formatDisplayDate } from '../utils/clientSearch';
 
 const UPDATE_REBUILD_CMD = `git pull origin main && npm install && npm run build
 npm run dev`;
+
+const DOCKER_COMPOSE_YAML = `services:
+  client-ledger:
+    build:
+      context: https://github.com/yannym/client-ledger.git#main
+      dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_MAPS_API_KEY: "\${VITE_GOOGLE_MAPS_API_KEY:-}"
+    container_name: client-ledger
+    restart: unless-stopped
+    ports:
+      - "6464:6464"
+    environment:
+      NODE_ENV: production
+      PORT: "6464"
+      GEMINI_API_KEY: "\${GEMINI_API_KEY:-}"`;
+
+const DOCKER_UPDATE_CMD = `docker compose build --no-cache && docker compose up -d`;
 
 interface VersionHistoryModalProps {
   isOpen: boolean;
@@ -17,15 +35,38 @@ export default function VersionHistoryModal({
 }: VersionHistoryModalProps) {
   const [showUpdateGuide, setShowUpdateGuide] = useState(false);
   const [copiedUpdateCmd, setCopiedUpdateCmd] = useState(false);
+  const [showDockerGuide, setShowDockerGuide] = useState(false);
+  const [copiedDockerYaml, setCopiedDockerYaml] = useState(false);
+  const [copiedDockerCmd, setCopiedDockerCmd] = useState(false);
 
-  const handleCopyUpdateCmd = async () => {
+  const copyText = async (text: string, onSuccess: () => void) => {
     try {
-      await navigator.clipboard.writeText(UPDATE_REBUILD_CMD);
-      setCopiedUpdateCmd(true);
-      window.setTimeout(() => setCopiedUpdateCmd(false), 2000);
+      await navigator.clipboard.writeText(text);
+      onSuccess();
     } catch {
       // Clipboard blocked in current context
     }
+  };
+
+  const handleCopyUpdateCmd = () => {
+    void copyText(UPDATE_REBUILD_CMD, () => {
+      setCopiedUpdateCmd(true);
+      window.setTimeout(() => setCopiedUpdateCmd(false), 2000);
+    });
+  };
+
+  const handleCopyDockerYaml = () => {
+    void copyText(DOCKER_COMPOSE_YAML, () => {
+      setCopiedDockerYaml(true);
+      window.setTimeout(() => setCopiedDockerYaml(false), 2000);
+    });
+  };
+
+  const handleCopyDockerCmd = () => {
+    void copyText(DOCKER_UPDATE_CMD, () => {
+      setCopiedDockerCmd(true);
+      window.setTimeout(() => setCopiedDockerCmd(false), 2000);
+    });
   };
 
   useEffect(() => {
@@ -130,6 +171,71 @@ export default function VersionHistoryModal({
           <div className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-[#FAFAFB] dark:bg-[#191920] overflow-hidden">
             <button
               type="button"
+              onClick={() => setShowDockerGuide((prev) => !prev)}
+              aria-expanded={showDockerGuide}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#141416] dark:text-white cursor-pointer hover:bg-[#F3F4F6]/70 dark:hover:bg-[#1E1E24] transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Container size={13} className="text-[#2563EB] dark:text-[#60A5FA]" />
+                Host on NAS with Docker Compose (Port 6464)
+              </span>
+              {showDockerGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+
+            {showDockerGuide && (
+              <div className="px-4 pb-4 pt-2.5 border-t border-[#E2E8F0] dark:border-[#2C2C35] space-y-3 text-xs text-[#4B5563] dark:text-[#A1A1AA] leading-relaxed">
+                <p>
+                  Paste this into Portainer, Dockge, Synology Container Manager, Unraid, TrueNAS, or a local <span className="font-mono text-[#141416] dark:text-white">compose.yaml</span> file. It pulls directly from <span className="font-mono text-[#141416] dark:text-white">github.com/yannym/client-ledger</span> (<span className="font-mono">main</span>), builds the production image, and exposes port <span className="font-mono text-[#141416] dark:text-white">6464</span>—no manual <span className="font-mono">git clone</span> required.
+                </p>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-[#141416] dark:text-white font-mono text-[11px]">
+                      docker-compose.yml
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyDockerYaml}
+                      className="rounded-md px-2.5 py-1 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:border-[#2563EB] text-[11px] font-medium text-[#141416] dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedDockerYaml ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                      {copiedDockerYaml ? 'Copied' : 'Copy YAML'}
+                    </button>
+                  </div>
+                  <pre className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-white dark:bg-[#111115] p-2.5 text-[11px] font-mono text-[#374151] dark:text-[#D4D4D8] overflow-x-auto select-all">
+                    {DOCKER_COMPOSE_YAML}
+                  </pre>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-[#141416] dark:text-white">
+                      Rebuild later when new code is pushed to GitHub:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyDockerCmd}
+                      className="rounded-md px-2.5 py-1 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:border-[#2563EB] text-[11px] font-medium text-[#141416] dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedDockerCmd ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                      {copiedDockerCmd ? 'Copied' : 'Copy Command'}
+                    </button>
+                  </div>
+                  <pre className="rounded-md border border-[#E2E8F0] dark:border-[#2C2C35] bg-white dark:bg-[#111115] p-2.5 text-[11px] font-mono text-[#374151] dark:text-[#D4D4D8] overflow-x-auto select-all">
+                    {DOCKER_UPDATE_CMD}
+                  </pre>
+                </div>
+
+                <p>
+                  Open <span className="font-mono font-semibold text-[#141416] dark:text-white">http://&lt;your-nas-ip&gt;:6464</span>. Optional: create a <span className="font-mono">.env</span> file beside the YAML to pass <span className="font-mono">VITE_GOOGLE_MAPS_API_KEY</span> (Client Map) or <span className="font-mono">GEMINI_API_KEY</span> (fallback search). For Google Drive Sync, add your NAS hostname/domain under <strong>Firebase Console → Authentication → Settings → Authorized domains</strong> (use HTTPS via a reverse proxy or Tailscale if your browser blocks OAuth popups on plain HTTP).
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-[#CBD5E1] dark:border-[#32323B] bg-[#FAFAFB] dark:bg-[#191920] overflow-hidden">
+            <button
+              type="button"
               onClick={() => setShowUpdateGuide((prev) => !prev)}
               aria-expanded={showUpdateGuide}
               className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#141416] dark:text-white cursor-pointer hover:bg-[#F3F4F6]/70 dark:hover:bg-[#1E1E24] transition-colors"
@@ -149,7 +255,7 @@ export default function VersionHistoryModal({
                   </span>
                   <button
                     type="button"
-                    onClick={() => void handleCopyUpdateCmd()}
+                    onClick={handleCopyUpdateCmd}
                     className="rounded-md px-2.5 py-1 border border-[#CBD5E1] dark:border-[#32323B] bg-white dark:bg-[#15151A] hover:border-[#2563EB] text-[11px] font-medium text-[#141416] dark:text-white inline-flex items-center gap-1 cursor-pointer"
                   >
                     {copiedUpdateCmd ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}

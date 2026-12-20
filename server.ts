@@ -7,15 +7,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build'
-    }
-  }
-});
-
 async function fetchSocialViaGeminiSearch(
   queryType: 'instagram' | 'pinterest',
   query: string
@@ -31,6 +22,14 @@ async function fetchSocialViaGeminiSearch(
     return null;
   }
   try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build'
+        }
+      }
+    });
     const prompt =
       queryType === 'instagram'
         ? `Search Google for Instagram profile @${query} or full name ${query}. Find their exact public Instagram profile URL, display name, biography, and high-resolution profile picture URL (cdninstagram.com). Return JSON with keys: title, bio, avatarUrl.`
@@ -1354,6 +1353,16 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${PORT} is already in use. Stop the existing server first (Ctrl+C in its Terminal window, or run: lsof -ti :${PORT} | xargs kill).`
+      );
+      process.exit(1);
+    }
+    throw err;
+  });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Client Ledger server running at http://localhost:${PORT} (listening on 0.0.0.0:${PORT})`);

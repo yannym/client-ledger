@@ -1,6 +1,33 @@
-# Client Ledger (v1.8.10)
+# Client Ledger (v1.8.12)
 
 Studio client database with HoneyBook CRM spreadsheet parsing, targeted field search and date range filters, bulk selection actions, interactive Google Maps client atlas, Modeling List planning, past-shoot gallery covers plus automatic Pinterest and Instagram previews, shareable JPEG client card exports, universal interface scaling, and cross-device Google Drive catalog sync.
+
+## Hosting on a NAS with Docker Compose (Port 6464)
+
+The repository includes a multi-stage `Dockerfile`, `.dockerignore`, and `docker-compose.yml` that pulls directly from GitHub (`main`), builds the production app, and serves on port `6464`:
+
+```yaml
+services:
+  client-ledger:
+    build:
+      context: https://github.com/yannym/client-ledger.git#main
+      dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_MAPS_API_KEY: "${VITE_GOOGLE_MAPS_API_KEY:-}"
+    container_name: client-ledger
+    restart: unless-stopped
+    ports:
+      - "6464:6464"
+    environment:
+      NODE_ENV: production
+      PORT: "6464"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+```
+
+- Paste this into Portainer, Dockge, Synology Container Manager, Unraid, TrueNAS, or a standalone `docker-compose.yml` file and deploy (or run `docker compose up -d --build`).
+- To pull updates later, run `docker compose build --no-cache && docker compose up -d`.
+- Optional: place a `.env` file beside the YAML to pass `VITE_GOOGLE_MAPS_API_KEY` (Client Map) or `GEMINI_API_KEY` (fallback search).
+- For Google Drive Sync on your NAS, add your NAS hostname/domain under **Firebase Console → Authentication → Settings → Authorized domains** (HTTPS via a reverse proxy or Tailscale is recommended if your browser blocks OAuth popups on plain HTTP).
 
 ## Hosting on GitHub Pages
 
@@ -25,6 +52,14 @@ This repository includes `.github/workflows/deploy.yml` configured to build `dis
 3. **Sync to Google Drive:** Open **Drive Sync** in the top bar and click **Save to Drive** so `Client Ledger Catalog.json` updates across all devices.
 
 ## Changelog
+
+### v1.8.12 — 2026-12-20 (NAS Docker & Compose Setup)
+- Added a multi-stage `Dockerfile`, `.dockerignore`, and `docker-compose.yml` to build directly from `https://github.com/yannym/client-ledger.git#main` and host on port `6464`.
+- Added copyable Docker Compose YAML and NAS update instructions inside the info (`i`) window.
+
+### v1.8.11 — 2026-12-16 (Profile Metadata Search & State / City Alias Matching)
+- Search now indexes pulled profile info on each client—including Instagram display names and bios, Pinterest board titles, and past shoot gallery titles—with a dedicated **Profile / IG Bio** scope in the search bar.
+- Added bidirectional US state, city, and region alias matching (e.g., `NY` / `NYC` ↔ `New York` / `Brooklyn` / `Manhattan`, `CA` ↔ `California` / `Los Angeles` / `San Francisco` / `Big Sur`) with strict code boundaries to prevent false substring matches.
 
 ### v1.8.10 — 2026-12-16 (Gmail-to-Drive Refresh Guide & Sub-100% Scaling Viewport Fix)
 - Added step-by-step instructions in **HoneyBook Import** and **Drive Sync** for refreshing source data from Gmail via Google Apps Script into Drive, with copyable 17-column headers and a starter script.

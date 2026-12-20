@@ -1,0 +1,15 @@
+services:
+  client-ledger:
+    build:
+      context: https://github.com/yannym/client-ledger.git#main
+      dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_MAPS_API_KEY: "${VITE_GOOGLE_MAPS_API_KEY:-}"
+    container_name: client-ledger
+    restart: unless-stopped
+    ports:
+      - "6464:6464"
+    environment:
+      NODE_ENV: production
+      PORT: "6464"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"

@@ -7,6 +7,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.12',
+    date: '2026-12-20',
+    title: 'NAS Docker & Compose Setup (Port 6464)',
+    changes: [
+      'Added a multi-stage production Dockerfile, .dockerignore, and docker-compose.yml that pulls directly from github.com/yannym/client-ledger (main), bundles the Express proxy server and Vite frontend, and serves on port 6464.',
+      'Added a collapsible Host on NAS with Docker Compose section inside the info (i) window with one-click copyable YAML, update command, and optional environment variable / Firebase Authorized Domains tips.'
+    ]
+  },
+  {
+    version: '1.8.11',
+    date: '2026-12-16',
+    title: 'Profile Metadata Search & State / City Alias Matching',
+    changes: [
+      'Expanded search across pulled client profile metadata—including Instagram display names and bios, Pinterest board titles, and past shoot gallery titles—across All Fields, Venue / Location, Instagram Only, and a new Profile / IG Bio scope.',
+      'Added bidirectional state, city, and region alias matching (such as NY / NYC ↔ New York / Brooklyn / Manhattan and CA ↔ California / Los Angeles / San Francisco / Big Sur) so searching either an abbreviation or full name surfaces matching clients.',
+      'Added strict boundary matching for state and regional codes so queries like NY or LA do not falsely match unrelated names or venue words.'
+    ]
+  },
+  {
     version: '1.8.10',
     date: '2026-12-16',
     title: 'Gmail-to-Drive Refresh Guide & Sub-100% Scaling Viewport Fix',
